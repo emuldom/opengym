@@ -13,17 +13,32 @@ export const post = (url, body) => api(url, { method: 'POST', body: JSON.stringi
 export const routineIdOf = (planId, dayId) => 'tr-' + planId + '-' + dayId
 
 /** Aplica as fichas recebidas em S.routines (idempotente). Retorna true se algo mudou.
-    Uma ficha editada pelo personal (version maior) substitui os exercícios da rotina. */
+    Uma ficha editada pelo personal (version maior) substitui os exercícios da rotina.
+    Rotinas de fichas que o aluno não recebe mais (saiu do personal, foi removido, ficha
+    arquivada ou desatribuída) NÃO são apagadas — o histórico de treinos aponta para elas —,
+    mas ficam marcadas `trainer.detached = true`: continuam executáveis, só não sincronizam.
+    Se a ficha voltar a ser atribuída, a marca sai. */
 export function mergeAssigned(S, plans) {
   let changed = false
+  const live = new Set()
   for (const p of plans || []) for (const d of p.days || []) {
     const id = routineIdOf(p.id, d.id)
+    live.add(id)
     const name = p.days.length > 1 ? `${p.name} · ${d.name}` : p.name
     const ex = d.items.map(i => ({ ...i }))
     const meta = { planId: p.id, dayId: d.id, v: p.version }
     const cur = S.routines.find(r => r.id === id)
     if (!cur) { S.routines.push({ id, name, emoji: 'barbell', ex, trainer: meta }); changed = true }
-    else if ((cur.trainer?.v || 0) < p.version) { Object.assign(cur, { name, ex, trainer: meta }); changed = true }
+    else if ((cur.trainer?.v || 0) < p.version || cur.trainer?.detached) { Object.assign(cur, { name, ex, trainer: meta }); changed = true }
+  }
+  return detachOthers(S, live) || changed
+}
+
+/** Marca como desvinculadas as rotinas `tr-*` que não estão em `live`. */
+export function detachOthers(S, live = new Set()) {
+  let changed = false
+  for (const r of S.routines || []) {
+    if (r.trainer && !r.trainer.detached && !live.has(r.id)) { r.trainer = { ...r.trainer, detached: true }; changed = true }
   }
   return changed
 }

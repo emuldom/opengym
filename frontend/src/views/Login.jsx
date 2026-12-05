@@ -34,7 +34,7 @@ function RegisterSheet({ close, initialCode = '' }) {
     <h3>{t('Create your profile')}</h3>
     <div className="muted small" style={{ marginBottom: 14 }}>{t('Pick a name, then confirm with {0}. The passkey is saved in your device — no password needed.', BIO)}</div>
     <input ref={ref} className="input" placeholder={t('Your name')} maxLength={40} value={name} onChange={e => setName(e.target.value)} />
-    {trainerName && <div className="card small" style={{ margin: '10px 0' }}>{t('Invite from {0}', trainerName)}</div>}
+    {trainerName && <div className="card small" style={{ margin: '10px 0' }}>{t('Invite from {0}', trainerName)}<div className="dim" style={{ marginTop: 4 }}>{t('Your trainer will see your workouts, the weights you lift and how often you train. You can leave at any time.')}</div></div>}
     {(inviteOnly || initialCode) && <>
       <div style={{ height: 10 }} />
       <input className="input" placeholder={t('Invite code')} maxLength={40} value={code}

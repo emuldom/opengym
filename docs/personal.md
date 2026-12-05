@@ -23,3 +23,12 @@ Público: `GET /api/invite/check`. Sessão: `POST /api/invite/accept`, `GET /api
 Personal: `GET /api/trainer/students`, `POST /api/trainer/students/remove`, `GET|POST /api/trainer/invites[/new|/revoke]`,
 `GET /api/trainer/plans`, `POST /api/trainer/plans/{save,archive,assign,unassign}`, `GET /api/trainer/student?id=`.
 Admin: `POST /api/admin/invites/new` aceita `{"role":"trainer"}`.
+
+## Revisão de segurança e LGPD (correções)
+
+- **Estado do aluno não é confiável.** `summarizeProgress` confere tipos (`Array.isArray`), aceita `d` só como `AAAA-MM-DD`, corta textos (nome 80, id 40), aceita unidade só `kg`/`lb` e usa objeto sem protótipo para as melhores cargas. A lista de alunos tem `try/catch` por aluno: um estado ilegível nunca derruba o painel.
+- **Tetos por personal** (`LIMITS` em `api/trainer/model.js`): 200 fichas ativas, 500 convites abertos, 200 alunos por ficha e 50 fichas por aluno. Passou do teto → 400 com mensagem traduzida (editar uma ficha existente continua permitido; arquivar libera vaga).
+- **Consentimento:** ao aceitar um convite de aluno grava-se `user.consentAt`; a tela de aceite (link de convite e cadastro) diz que o personal verá treinos, cargas e frequência. Ao sair ou ser removido grava-se `consentRevokedAt` e o vínculo/atribuições são apagados.
+- **Rotinas `tr-*` após sair/remover: decisão = MARCAR, não apagar.** O histórico de treinos aponta para elas. No próximo sync a rotina ganha `trainer.detached = true`, aparece como "Do seu personal · não sincroniza mais" e continua executável. Se a ficha voltar a ser atribuída, a marca sai.
+- **Treino do aluno:** observação e descanso do personal aparecem no exercício; o temporizador usa `restSec` da ficha (0 = sem descanso), senão o padrão do perfil.
+- **Admin:** botão "Criar convite de personal" (link + código; vale 30 dias). Configurações: "Tenho um código de convite" abre um campo próprio (sem `prompt()`).

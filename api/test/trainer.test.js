@@ -23,14 +23,19 @@ const db = {
     U('t1', { role: 'trainer' }), U('t2', { role: 'trainer' }),
     U('s1', { role: 'student', trainerId: 't1' }), U('s2', { role: 'student', trainerId: 't1' }),
     U('s3', { role: 'student', trainerId: 't2' }),
-    U('solo'), U('solo2'), U('adm')
+    U('solo'), U('solo2'), U('solo3'), U('adm'),
+    U('sx', { role: 'student', trainerId: 't1' }), U('sy', { role: 'student', trainerId: 't1' }),
+    U('t3', { role: 'trainer' }), U('s5', { role: 'student', trainerId: 't3' })
   ],
+  plans: Array.from({ length: 200 }, (_, i) => ({ id: 'p' + i, trainerId: 't3', name: 'P' + i, note: '', days: [], archived: false, version: 1, created: '2026-12-01T00:00:00Z', updated: '2026-12-01T00:00:00Z' })),
+  assignments: Array.from({ length: 50 }, (_, i) => ({ id: 'a' + i, planId: 'p' + (i + 1), trainerId: 't3', studentId: 's5', assignedAt: '2026-12-01T00:00:00Z' })),
   creds: [], subs: [],
   invites: [
     { code: 'EXPIRED', kind: 'student', trainerId: 't1', created: past(), expires: past() },
     { code: 'REVOKED', kind: 'student', trainerId: 't1', created: past(), expires: future(), revoked: true },
     { code: 'USED', kind: 'student', trainerId: 't1', created: past(), expires: future(), usedBy: 's1' },
-    { code: 'LEGACY', created: past() }
+    { code: 'LEGACY', created: past() },
+    ...Array.from({ length: 500 }, (_, i) => ({ code: 'OPEN' + i, kind: 'student', trainerId: 't3', created: past(), expires: future() }))
   ]
 };
 fs.writeFileSync(path.join(dir, 'db.json'), JSON.stringify(db));
@@ -219,4 +224,60 @@ test('unidade: cleanPlan e summarizeProgress', () => {
   assert.ok(cleanPlan({ name: ' ', days: [] }).error);
   const r = summarizeProgress({ workouts: [] }, new Date('2026-12-04T12:00:00Z'));
   assert.equal(r.frequency.daysTrained, 0); assert.equal(r.from, '2026-11-05');
+});
+
+test('REGRESSÃO: aluno com estado malformado não derruba o painel do personal', async () => {
+  // O aluno controla o próprio estado (PUT /api/data aceita qualquer JSON).
+  const hostile = {
+    unit: { toString: 'x' }, workouts: [
+      { d: today, name: { a: 1 }, id: ['x'], entries: 'nope' },
+      { d: today, name: 'B'.repeat(500), id: 'w'.repeat(500), entries: [{ id: { z: 1 }, sets: 7 }, { id: '__proto__', sets: [{ w: 30, r: 5, done: true }] }, { id: 'ok', sets: [{ w: '45', r: 5, done: true }, null, 'x'] }] },
+      { d: '<script>', entries: [] }, { d: 123 }, null, 'x'
+    ]
+  };
+  assert.equal((await call('PUT', '/api/data', 'sx', { state: hostile })).status, 200);
+  for (const bad of [{ workouts: 'x' }, { workouts: { length: 9 } }, { workouts: [{ d: today, entries: { length: 3 } }] }, [], 'str']) {
+    await call('PUT', '/api/data', 'sy', { state: bad });
+  }
+  const list = await call('GET', '/api/trainer/students', 't1');
+  assert.equal(list.status, 200);
+  assert.ok(list.body.students.some(s => s.id === 'sx'));
+  const one = await call('GET', '/api/trainer/student?id=sx', 't1');
+  assert.equal(one.status, 200);
+  const p = one.body.progress;
+  assert.equal(p.unit, 'kg');
+  assert.ok(p.workouts.every(w => typeof w.name === 'string' && w.name.length <= 80 && w.id.length <= 40 && /^\d{4}-\d{2}-\d{2}$/.test(w.d)));
+  assert.equal(p.best['ok'].w, 45);
+  assert.equal(Object.getPrototypeOf(summarizeProgress(hostile).best), null);
+  assert.equal(({}).polluted, undefined);
+  // estado em formas estranhas direto no unitário: nunca lança
+  for (const bad of [null, 5, 'x', [], { workouts: 'x' }, { workouts: { length: 2 } }, { workouts: [{ d: today, entries: 'x' }] }, { workouts: [{ d: today, entries: [{ id: 'a', sets: 'x' }] }] }])
+    assert.doesNotThrow(() => summarizeProgress(bad));
+  assert.equal((await call('GET', '/api/trainer/student?id=sy', 't1')).status, 200);
+});
+
+test('tetos por personal: convites abertos, fichas ativas e atribuições', async () => {
+  const inv = await call('POST', '/api/trainer/invites/new', 't3', {});
+  assert.equal(inv.status, 400); assert.match(inv.body.error, /too many open invites/);
+  const pl = await call('POST', '/api/trainer/plans/save', 't3', PLAN);
+  assert.equal(pl.status, 400); assert.match(pl.body.error, /too many active plans/);
+  // editar ficha existente continua permitido no teto
+  assert.equal((await call('POST', '/api/trainer/plans/save', 't3', { ...PLAN, id: 'p0' })).status, 200);
+  // arquivar libera uma vaga
+  await call('POST', '/api/trainer/plans/archive', 't3', { id: 'p199' });
+  assert.equal((await call('POST', '/api/trainer/plans/save', 't3', PLAN)).status, 200);
+  // aluno com 50 fichas não recebe a 51ª
+  const as = await call('POST', '/api/trainer/plans/assign', 't3', { id: 'p0', studentIds: ['s5'] });
+  assert.equal(as.status, 400); assert.match(as.body.error, /too many plans/);
+  // o teto de um personal não afeta outro
+  assert.equal((await call('POST', '/api/trainer/invites/new', 't2', {})).status, 200);
+});
+
+test('consentAt no aceite do convite e consentRevokedAt ao sair', async () => {
+  const { body } = await call('POST', '/api/trainer/invites/new', 't2', {});
+  assert.equal((await call('POST', '/api/invite/accept', 'solo3', { code: body.invite.code })).status, 200);
+  const rd = () => JSON.parse(fs.readFileSync(path.join(dir, 'db.json'), 'utf8')).users.find(u => u.id === 'solo3');
+  assert.ok(Date.parse(rd().consentAt) > 0);
+  assert.equal((await call('POST', '/api/student/leave', 'solo3')).status, 200);
+  assert.ok(Date.parse(rd().consentRevokedAt) > 0);
 });

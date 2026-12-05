@@ -4,7 +4,7 @@
 import crypto from 'node:crypto';
 import {
   isTrainer, isStudent, inviteState, INVITE_ERRORS, findInvite, newInviteCode, canManage,
-  applyInvite, accountCanRedeem, cleanPlan, summarizeProgress, INVITE_DEFAULT_DAYS, INVITE_MAX_DAYS
+  applyInvite, accountCanRedeem, LIMITS, cleanPlan, summarizeProgress, INVITE_DEFAULT_DAYS, INVITE_MAX_DAYS
 } from './model.js';
 
 export function trainerRoutes({ db, saveDb, readState, json, readBody, readSession }) {
@@ -66,8 +66,8 @@ export function trainerRoutes({ db, saveDb, readState, json, readBody, readSessi
     'GET /api/trainer/students': async (req, res) => {
       const t = requireTrainer(req, res); if (!t) return;
       const students = db.users.filter(u => canManage(t, u)).map(u => {
-        const S = readState(u.id) || {};
-        const p = summarizeProgress(S);
+        let p = { lastWorkout: null, frequency: { workouts: 0, daysTrained: 0 } };
+        try { p = summarizeProgress(readState(u.id) || {}); } catch (e) { /* estado ilegível: o aluno aparece sem números */ }
         return {
           id: u.id, name: u.name, joined: u.created || null, lastWorkout: p.lastWorkout,
           workouts30: p.frequency.workouts, daysTrained30: p.frequency.daysTrained,
@@ -81,7 +81,7 @@ export function trainerRoutes({ db, saveDb, readState, json, readBody, readSessi
       const t = requireTrainer(req, res); if (!t) return;
       const body = await readBody(req);
       const s = ownStudent(t, body.id, res); if (!s) return;
-      delete s.trainerId; delete s.role; delete s.orgId;
+      delete s.trainerId; delete s.role; delete s.orgId; s.consentRevokedAt = new Date().toISOString();
       db.assignments = db.assignments.filter(a => a.studentId !== s.id);
       saveDb();
       json(res, 200, { ok: true });
@@ -99,6 +99,8 @@ export function trainerRoutes({ db, saveDb, readState, json, readBody, readSessi
     'POST /api/trainer/invites/new': async (req, res) => {
       const t = requireTrainer(req, res); if (!t) return;
       const body = await readBody(req);
+      if (db.invites.filter(i => i.kind === 'student' && i.trainerId === t.id && inviteState(i) === 'ok').length >= LIMITS.openInvites)
+        return json(res, 400, { error: 'too many open invites — revoke some first' });
       const days = Math.min(INVITE_MAX_DAYS, Math.max(1, Math.round(+body.days) || INVITE_DEFAULT_DAYS));
       const invite = {
         code: newInviteCode(db), kind: 'student', trainerId: t.id, orgId: t.orgId || null,
@@ -143,6 +145,8 @@ export function trainerRoutes({ db, saveDb, readState, json, readBody, readSessi
         p = ownPlan(t, body.id, res); if (!p) return;
         Object.assign(p, clean, { version: p.version + 1, updated: now });
       } else {
+        if (db.plans.filter(x => x.trainerId === t.id && !x.archived).length >= LIMITS.plans)
+          return json(res, 400, { error: 'too many active plans — archive some first' });
         p = { id: crypto.randomBytes(8).toString('base64url'), trainerId: t.id, orgId: t.orgId || null, ...clean, archived: false, version: 1, created: now, updated: now };
         db.plans.push(p);
       }
@@ -169,6 +173,11 @@ export function trainerRoutes({ db, saveDb, readState, json, readBody, readSessi
       if (!ids.length) return json(res, 400, { error: 'studentIds required' });
       const students = [];
       for (const id of ids) { const s = ownStudent(t, id, res); if (!s) return; students.push(s); }
+      const fresh = students.filter(s => !db.assignments.some(a => a.planId === p.id && a.studentId === s.id));
+      if (db.assignments.filter(a => a.planId === p.id).length + fresh.length > LIMITS.assignmentsPerPlan)
+        return json(res, 400, { error: 'too many students on this plan' });
+      if (fresh.some(s => db.assignments.filter(a => a.studentId === s.id).length >= LIMITS.assignmentsPerStudent))
+        return json(res, 400, { error: 'a student has too many plans' });
       const now = new Date().toISOString();
       for (const s of students) {
         if (!db.assignments.some(a => a.planId === p.id && a.studentId === s.id))
@@ -192,10 +201,12 @@ export function trainerRoutes({ db, saveDb, readState, json, readBody, readSessi
       const t = requireTrainer(req, res); if (!t) return;
       const s = ownStudent(t, query(req).get('id'), res); if (!s) return;
       const planIds = db.assignments.filter(a => a.studentId === s.id && a.trainerId === t.id).map(a => a.planId);
+      let progress;
+      try { progress = summarizeProgress(readState(s.id) || {}); } catch (e) { progress = summarizeProgress({}); }
       json(res, 200, {
         student: { id: s.id, name: s.name, joined: s.created || null },
         plans: db.plans.filter(p => planIds.includes(p.id)).map(p => ({ id: p.id, name: p.name, archived: !!p.archived })),
-        progress: summarizeProgress(readState(s.id) || {})
+        progress
       });
     },
 
@@ -215,7 +226,7 @@ export function trainerRoutes({ db, saveDb, readState, json, readBody, readSessi
       const u = readSession(req);
       if (!u) return json(res, 401, { error: 'not signed in' });
       if (!isStudent(u)) return json(res, 400, { error: 'not a student' });
-      delete u.trainerId; delete u.role; delete u.orgId;
+      delete u.trainerId; delete u.role; delete u.orgId; u.consentRevokedAt = new Date().toISOString();
       db.assignments = db.assignments.filter(a => a.studentId !== u.id);
       saveDb();
       json(res, 200, { ok: true });

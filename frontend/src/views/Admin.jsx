@@ -3,6 +3,8 @@ import { useNavigate } from 'react-router-dom'
 import { useStore } from '../store/useStore.js'
 import { useUI } from '../store/useUI.js'
 import { api } from '../lib/api.js'
+import { t } from '../lib/i18n.js'
+import { joinLink } from '../lib/trainer.js'
 import { fmtDate, fmtNum, fmtVol, fmtDur } from '../lib/format.js'
 import { workoutVolume, setsDone } from '../lib/history.js'
 import { confirmSheet } from '../sheets.jsx'
@@ -69,17 +71,36 @@ function InvitesCard({ invites, reload }) {
   const gen = () => api('/api/admin/invites/new', { method: 'POST', body: '{}' })
     .then(({ invite }) => { navigator.clipboard?.writeText(invite.code).catch(() => {}); toast('Code ' + invite.code + ' created & copied'); reload() })
     .catch(e => toast(e.message))
+  const genTrainer = () => api('/api/admin/invites/new', { method: 'POST', body: JSON.stringify({ role: 'trainer' }) })
+    .then(({ invite }) => {
+      const link = joinLink(invite.code)
+      navigator.clipboard?.writeText(link).catch(() => {})
+      useUI.getState().openSheet(close => <>
+        <h3>{t('Trainer invite ready')}</h3>
+        <div className="muted small" style={{ margin: '6px 0 12px' }}>{t('Single use. Valid until {0}.', invite.expires.slice(0, 10))}</div>
+        <div className="card" style={{ textAlign: 'center', letterSpacing: '.14em', fontWeight: 700, fontSize: '1.2rem' }}>{invite.code}</div>
+        <div className="dim small" style={{ wordBreak: 'break-all', margin: '8px 0 12px' }}>{link}</div>
+        <Button variant="primary" onClick={() => navigator.clipboard?.writeText(link).then(() => toast(t('Copied')), () => {})}>{t('Copy link')}</Button>
+        <div style={{ height: 8 }} />
+        <Button onClick={() => navigator.clipboard?.writeText(invite.code).then(() => toast(t('Copied')), () => {})}>{t('Copy code')}</Button>
+        <div style={{ height: 8 }} />
+        <Button variant="ghost" className="dim" onClick={close}>{t('Close')}</Button>
+      </>)
+      reload()
+    }).catch(e => toast(e.message))
   const revoke = code => api('/api/admin/invites/revoke', { method: 'POST', body: JSON.stringify({ code }) })
     .then(() => { toast('Code revoked'); reload() }).catch(e => toast(e.message))
   const open = (invites || []).filter(i => !i.usedBy)
   const used = (invites || []).filter(i => i.usedBy)
   return <div className="card">
     <div className="row between"><h2 style={{ margin: 0 }}>Invite codes</h2>
-      <Button variant="primary" size="sm" onClick={gen} icon="plus">Generate</Button></div>
+      <div className="row" style={{ gap: 6 }}>
+        <Button size="sm" onClick={genTrainer} icon="clipboard">{t('Create trainer invite')}</Button>
+        <Button variant="primary" size="sm" onClick={gen} icon="plus">Generate</Button></div></div>
     <div className="small muted" style={{ margin: '6px 0 10px' }}>{open.length} unused · {used.length} redeemed</div>
     {open.map(i => <div key={i.code} className="row between" style={{ padding: '7px 2px', borderBottom: '1px solid var(--sep)' }}>
       <span style={{ fontFamily: 'ui-monospace,SFMono-Regular,Menlo,monospace', fontWeight: 500, letterSpacing: '.06em' }}
-        onClick={() => { navigator.clipboard?.writeText(i.code).catch(() => {}); toast('Copied ' + i.code) }}>{i.code}</span>
+        onClick={() => { navigator.clipboard?.writeText(i.code).catch(() => {}); toast('Copied ' + i.code) }}>{i.code}{i.kind === 'trainer' && <span className="tag acc" style={{ marginLeft: 8 }}>{t('Trainer')}</span>}</span>
       <button className="iconbtn" style={{ width: 32, height: 30, borderRadius: 8, fontSize: 15, color: 'var(--red)' }} onClick={() => revoke(i.code)} aria-label="revoke"><Icon name="trash" /></button>
     </div>)}
     {used.map(i => <div key={i.code} className="row between dim" style={{ padding: '7px 2px', fontSize: '.8rem' }}>

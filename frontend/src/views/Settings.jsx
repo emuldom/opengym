@@ -91,8 +91,8 @@ export default function Settings() {
         <Row icon="personCircle" iconTint="var(--grey)" title={user.name} subtitle={t('Signed in with passkey — data syncs to this profile.')} />
         {user.role === 'trainer' && <Row icon="clipboard" iconTint="var(--acc)" title={t('Trainer panel')} subtitle={t('Students, plans and progress')} accessory="chevron" onClick={() => nav('/trainer')} />}
         {user.role === 'student' && <Row icon="person" iconTint="var(--acc)" title={t('Trainer: {0}', user.trainerName || '')} subtitle={t('Leave your trainer')} accessory="chevron"
-          onClick={() => confirmSheet({ title: t('Leave your trainer?'), message: t('You keep your workouts, but plans from your trainer stop being updated.'), confirmText: t('Leave'), danger: true, onConfirm: async () => { try { await api('/api/student/leave', { method: 'POST', body: '{}' }); setUser({ ...user, role: null, trainerName: null }) } catch (e) { toast(e.message) } } })} />}
-        {!user.role && <Row icon="link" iconTint="var(--blue)" title={t('I have an invite code')} accessory="chevron" onClick={() => { const c = (prompt(t('Invite code')) || '').trim().toUpperCase(); if (c) nav('/join/' + c) }} />}
+          onClick={() => confirmSheet({ title: t('Leave your trainer?'), message: t('You keep your workouts, but plans from your trainer stop being updated.'), confirmText: t('Leave'), danger: true, onConfirm: async () => { try { await api('/api/student/leave', { method: 'POST', body: '{}' }); setUser({ ...user, role: null, trainerName: null }); await useStore.getState().syncAssigned() } catch (e) { toast(e.message) } } })} />}
+        {!user.role && <Row icon="link" iconTint="var(--blue)" title={t('I have an invite code')} accessory="chevron" onClick={() => useUI.getState().openSheet(close => <InviteCodeSheet close={close} onGo={c => { close(); nav('/join/' + c) }} />)} />}
         {user.admin && <Row icon="wrench" iconTint="var(--indigo)" title={t('Admin dashboard')} accessory="chevron" onClick={() => nav('/admin')} />}
         <Row icon="signOut" iconTint="var(--red)" title={t('Sign out')} danger onClick={() => confirmSheet({ title: t('Sign out?'), message: t('Your data is synced to your profile first, then cleared from this device.'), confirmText: t('Sign out'), danger: true, onConfirm: () => { signOut(); nav('/home') } })} />
         <Row icon="shield" iconTint="var(--red)" title={t('Sign out everywhere')} subtitle={t('Ends this profile’s sessions on all your devices.')} danger onClick={signOutEverywhere} />
@@ -259,6 +259,21 @@ function effortHelpSheet() {
 function NotificationsCard({ S, update, toast }) {
   if (MOBILE) return <MobileReminderCard S={S} update={update} toast={toast} />
   return <PushCard S={S} update={update} toast={toast} />
+}
+
+function InviteCodeSheet({ close, onGo }) {
+  const [code, setCode] = useState('')
+  const clean = code.replace(/[^A-Za-z0-9]/g, '').toUpperCase()
+  return <>
+    <h3>{t('I have an invite code')}</h3>
+    <div className="muted small" style={{ margin: '6px 0 12px' }}>{t('Type the code your trainer sent you.')}</div>
+    <input className="input" autoFocus autoCapitalize="characters" autoComplete="off" spellCheck={false} maxLength={32} placeholder={t('Invite code')}
+      value={code} onChange={e => setCode(e.target.value)} onKeyDown={e => { if (e.key === 'Enter' && clean) onGo(clean) }} />
+    <div style={{ height: 14 }} />
+    <Button variant="primary" disabled={!clean} onClick={() => onGo(clean)}>{t('Continue')}</Button>
+    <div style={{ height: 8 }} />
+    <Button variant="ghost" className="dim" onClick={close}>{t('Cancel')}</Button>
+  </>
 }
 
 // Mobile build: the reminder is a native local notification scheduled on planned weekdays —

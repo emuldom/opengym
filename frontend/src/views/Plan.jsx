@@ -49,7 +49,7 @@ export default function Plan() {
       {S.routines.length ? <div className="list">{S.routines.map(r => <div key={r.id} className="item" onClick={() => nav('/plan/r/' + r.id)}>
         <span className="lrow-i"><Icon name={glyphOf(r.emoji)} /></span>
         <div className="grow"><div className="tt">{r.name}</div><div className="ss">{exCount(r.ex.length)}</div></div>
-        {r.trainer && <span className="tag acc">{t('From your trainer')}</span>}
+        {r.trainer && <span className={'tag' + (r.trainer.detached ? '' : ' acc')}>{r.trainer.detached ? t('From your trainer · no longer syncing') : t('From your trainer')}</span>}
         <Icon name="chevronRight" className="chev" /></div>)}</div> : <>
         <div className="empty"><div className="ico"><Icon name="clipboard" /></div>{t('No routines yet.')}<br />{t('Create one or load the starter plan.')}</div>
         <Button icon="sparkles" onClick={loadStarterPlan}>{t('Load starter plan (Push / Pull / Legs)')}</Button>

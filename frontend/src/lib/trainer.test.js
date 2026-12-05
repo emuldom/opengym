@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest'
-import { mergeAssigned, codeFromHash, routineIdOf } from './trainer.js'
+import { mergeAssigned, detachOthers, codeFromHash, routineIdOf } from './trainer.js'
 
 const plan = v => ({ id: 'p1', name: 'Hiper', version: v, days: [
   { id: 'a', name: 'A', items: [{ id: '0025', sets: 4, reps: 8, mode: 'reps', weight: 60 }] },
@@ -27,5 +27,35 @@ describe('codeFromHash', () => {
   it('lê o código do link de convite', () => {
     expect(codeFromHash('#/join/ab12cd')).toBe('AB12CD')
     expect(codeFromHash('#/home')).toBe('')
+  })
+})
+
+describe('rotinas desvinculadas', () => {
+  const plan = { id: 'p1', name: 'Ficha', version: 1, days: [{ id: 'd1', name: 'A', items: [{ id: '0001', sets: 3, reps: 10, restSec: 60, note: 'devagar' }] }] }
+  it('mantém descanso e observação do personal nos exercícios', () => {
+    const S = { routines: [] }
+    mergeAssigned(S, [plan])
+    expect(S.routines[0].ex[0]).toMatchObject({ restSec: 60, note: 'devagar' })
+  })
+  it('marca como desvinculada a rotina de ficha que sumiu, sem apagar', () => {
+    const S = { routines: [{ id: 'mine', name: 'x', ex: [] }] }
+    mergeAssigned(S, [plan])
+    expect(mergeAssigned(S, [])).toBe(true)
+    expect(S.routines.map(r => r.id)).toEqual(['mine', 'tr-p1-d1'])
+    expect(S.routines[1].trainer.detached).toBe(true)
+    expect(S.routines[0].trainer).toBeUndefined()
+    expect(mergeAssigned(S, [])).toBe(false)
+  })
+  it('volta a sincronizar se a ficha for atribuída de novo', () => {
+    const S = { routines: [] }
+    mergeAssigned(S, [plan]); mergeAssigned(S, [])
+    mergeAssigned(S, [plan])
+    expect(S.routines[0].trainer.detached).toBeUndefined()
+  })
+  it('detachOthers marca tudo quando o aluno saiu', () => {
+    const S = { routines: [] }
+    mergeAssigned(S, [plan])
+    expect(detachOthers(S)).toBe(true)
+    expect(S.routines[0].trainer.detached).toBe(true)
   })
 })

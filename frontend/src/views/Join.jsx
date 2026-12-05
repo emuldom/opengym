@@ -29,6 +29,7 @@ export default function Join() {
       ? <>
         <h2>{info.kind === 'trainer' ? t('Trainer invite') : t('Invite from {0}', info.trainerName || '')}</h2>
         <div className="muted" style={{ margin: '8px 0 18px' }}>{info.kind === 'trainer' ? t('Your account becomes a trainer account.') : t('Your trainer will be able to send you workout plans and see your workouts.')}</div>
+        {info.kind !== 'trainer' && <div className="card small" style={{ margin: '0 0 18px', textAlign: 'left' }}>{t('Your trainer will see your workouts, the weights you lift and how often you train. You can leave at any time.')}</div>}
         <Button variant="primary" onClick={accept}>{t('Accept invite')}</Button>
       </>
       : <div className="muted">{REASON[info.reason] || REASON.unknown}</div>}

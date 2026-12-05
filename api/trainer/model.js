@@ -67,11 +67,14 @@ export function applyInvite(db, inv, user, now = new Date()) {
     user.orgId = inv.orgId || null;
   }
   user.invitedBy = inv.code;
+  if (kind === 'student') user.consentAt = now.toISOString(); // aceite: o personal vê treinos, cargas e frequência
   inv.usedBy = user.id;
   inv.usedAt = now.toISOString();
 }
 
 /** Quem pode resgatar um convite já tendo conta. Retorna mensagem de erro ou null. */
+export const LIMITS = { plans: 200, openInvites: 500, assignmentsPerPlan: 200, assignmentsPerStudent: 50 };
+
 export function accountCanRedeem(user, inv) {
   if (inv.kind === 'student') {
     if (isTrainer(user)) return 'a trainer account cannot become a student';
@@ -134,21 +137,36 @@ export function cleanPlan(body) {
 /* ---------- acompanhamento ---------- */
 const ymd = d => d.toISOString().slice(0, 10);
 
-/** Resumo de um aluno nos últimos `days` dias a partir do estado dele. Só o que o personal precisa. */
+const YMD = /^\d{4}-\d{2}-\d{2}$/;
+const arr = v => (Array.isArray(v) ? v : []);
+const isObj = v => v && typeof v === 'object' && !Array.isArray(v);
+const txt = (v, n) => (typeof v === 'string' || typeof v === 'number' ? String(v).slice(0, n) : '');
+const clampNum = (v, max) => { const n = +v; return Number.isFinite(n) ? Math.min(max, Math.max(0, n)) : 0; };
+
+/** Resumo de um aluno nos últimos `days` dias a partir do estado dele. Só o que o personal precisa.
+    O estado vem do aluno (PUT /api/data aceita qualquer JSON), então NADA aqui é confiável:
+    tipos são conferidos, textos cortados e um estado malformado nunca derruba o painel. */
 export function summarizeProgress(S, now = new Date(), days = 30) {
   const since = new Date(now.getTime() - (days - 1) * 86400000);
   const from = ymd(since), to = ymd(now);
-  const ws = (S?.workouts || []).filter(w => w.d >= from && w.d <= to);
+  const state = isObj(S) ? S : {};
+  const all = arr(state.workouts).filter(w => isObj(w) && typeof w.d === 'string' && YMD.test(w.d));
+  const ws = all.filter(w => w.d >= from && w.d <= to);
   const workouts = ws.slice().sort((a, b) => (a.d < b.d ? 1 : -1)).map(w => {
-    const entries = (w.entries || []).map(e => {
-      const sets = (e.sets || []).filter(s => s.done);
-      return { id: e.id, sets: sets.map(s => ({ w: +s.w || 0, r: +s.r || 0 })), top: sets.reduce((m, s) => Math.max(m, +s.w || 0), 0) };
-    }).filter(e => e.sets.length);
+    const entries = arr(w.entries).filter(isObj).map(e => {
+      const sets = arr(e.sets).filter(s => isObj(s) && s.done);
+      return {
+        id: txt(e.id, 40),
+        sets: sets.map(s => ({ w: clampNum(s.w, 10000), r: clampNum(s.r, 10000) })),
+        top: sets.reduce((m, s) => Math.max(m, clampNum(s.w, 10000)), 0)
+      };
+    }).filter(e => e.id && e.sets.length);
+    const start = Number.isFinite(+w.start) ? +w.start : 0, end = Number.isFinite(+w.end) ? +w.end : 0;
     return {
-      id: w.id, d: w.d, name: w.name || '', routineId: w.routineId || null,
-      durMin: w.end && w.start ? Math.max(0, Math.round((w.end - w.start) / 60000)) : null,
+      id: txt(w.id, 40), d: w.d, name: txt(w.name, 80), routineId: txt(w.routineId, 80) || null,
+      durMin: end && start ? Math.max(0, Math.round((end - start) / 60000)) : null,
       sets: entries.reduce((n, e) => n + e.sets.length, 0),
-      vol: Math.round(+w.vol || 0), entries
+      vol: Math.round(clampNum(w.vol, 1e9)), entries
     };
   });
   // frequência: dias distintos treinados + por semana (4 blocos de 7 dias terminando hoje)
@@ -158,12 +176,14 @@ export function summarizeProgress(S, now = new Date(), days = 30) {
     const ago = Math.floor((Date.parse(to + 'T12:00:00Z') - Date.parse(d + 'T12:00:00Z')) / 86400000);
     const k = Math.min(3, Math.floor(ago / 7)); weeks[3 - k]++;
   }
-  // maior carga por exercício no período
-  const best = {};
-  for (const w of workouts) for (const e of w.entries) if (e.top > (best[e.id]?.w || 0)) best[e.id] = { w: e.top, d: w.d };
-  const last = (S?.workouts || []).reduce((m, w) => (w.d > m ? w.d : m), '');
+  // maior carga por exercício no período (Map: ids vindos do aluno não podem tocar em protótipos)
+  const bestMap = new Map();
+  for (const w of workouts) for (const e of w.entries) if (e.top > (bestMap.get(e.id)?.w || 0)) bestMap.set(e.id, { w: e.top, d: w.d });
+  const best = Object.create(null);
+  for (const [k, v] of bestMap) best[k] = v;
+  const last = all.reduce((m, w) => (w.d > m ? w.d : m), '');
   return {
-    unit: S?.unit || 'kg', days, from, to,
+    unit: state.unit === 'lb' ? 'lb' : 'kg', days, from, to,
     frequency: { daysTrained: trained.size, perWeek: weeks, workouts: workouts.length },
     lastWorkout: last || null, best, workouts
   };

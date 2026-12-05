@@ -3,7 +3,7 @@ import { api } from '../lib/api.js'
 import { localTZ } from '../lib/format.js'
 import { registerCustom } from '../lib/exercises.js'
 import { DEMO, DEMO_SEEDED } from '../lib/demo.js'
-import { mergeAssigned } from '../lib/trainer.js'
+import { mergeAssigned, detachOthers } from '../lib/trainer.js'
 import { MOBILE, nativeLoad, nativeSave, syncReminder } from '../lib/mobile.js'
 
 const KEY = 'gym_state_v1'
@@ -134,11 +134,12 @@ export const useStore = create((set, get) => {
     // rotinas, que o registro de treino já executa. Silencioso se offline.
     async syncAssigned() {
       const u = get().user
-      if (!u || u.role !== 'student') return
+      if (!u || (u.role !== 'student' && !get().S.routines.some(r => r.trainer))) return
       try {
-        const { plans } = await api('/api/student/plans')
         const S = clone(get().S)
-        if (mergeAssigned(S, plans)) persist(S, true)
+        // quem não é mais aluno não tem o que buscar: as rotinas do personal só ficam desvinculadas
+        const changed = u.role === 'student' ? mergeAssigned(S, (await api('/api/student/plans')).plans) : detachOthers(S)
+        if (changed) persist(S, true)
       } catch (e) { /* offline */ }
     },
 
