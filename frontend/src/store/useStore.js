@@ -3,6 +3,7 @@ import { api } from '../lib/api.js'
 import { localTZ } from '../lib/format.js'
 import { registerCustom } from '../lib/exercises.js'
 import { DEMO, DEMO_SEEDED } from '../lib/demo.js'
+import { mergeAssigned } from '../lib/trainer.js'
 import { MOBILE, nativeLoad, nativeSave, syncReminder } from '../lib/mobile.js'
 
 const KEY = 'gym_state_v1'
@@ -129,6 +130,18 @@ export const useStore = create((set, get) => {
       } catch (e) { /* offline — keep local */ }
     },
 
+    // Aluno: traz as fichas que o personal atribuiu (o servidor só devolve as dele) e as grava como
+    // rotinas, que o registro de treino já executa. Silencioso se offline.
+    async syncAssigned() {
+      const u = get().user
+      if (!u || u.role !== 'student') return
+      try {
+        const { plans } = await api('/api/student/plans')
+        const S = clone(get().S)
+        if (mergeAssigned(S, plans)) persist(S, true)
+      } catch (e) { /* offline */ }
+    },
+
     async signOut() {
       try { await get().pushState(); await api('/api/logout', { method: 'POST', body: '{}' }) } catch (e) { /* */ }
       clearLocalSession()
@@ -186,6 +199,7 @@ export const useStore = create((set, get) => {
         const me = await api('/api/me')
         get().setUser(me.user)
         await get().pullState()
+        await get().syncAssigned()
         // Re-stamp the reminder's timezone on every load — keeps it correct if you're travelling,
         // without needing to revisit Settings.
         const tz = localTZ()

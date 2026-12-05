@@ -1,0 +1,222 @@
+/* Modo personal: convites (válido, expirado, reutilizado, revogado) e isolamento entre
+   personais e entre alunos. Sobe o server.js de verdade num processo filho, com db.json
+   semeado e cookies de sessão assinados com o mesmo segredo — o cadastro por passkey não
+   é o que está sob teste aqui. */
+import test, { before, after } from 'node:test';
+import assert from 'node:assert/strict';
+import { spawn } from 'node:child_process';
+import crypto from 'node:crypto';
+import fs from 'node:fs';
+import path from 'node:path';
+import net from 'node:net';
+import { fileURLToPath } from 'node:url';
+import { tempData, writeState } from './helpers.mjs';
+import { summarizeProgress, cleanPlan } from '../trainer/model.js';
+
+const SECRET = 'a'.repeat(64);
+const dir = tempData();
+const U = (id, extra = {}) => ({ id, name: id, created: '2026-12-01T00:00:00Z', ...extra });
+const future = () => new Date(Date.now() + 86400000).toISOString();
+const past = () => new Date(Date.now() - 1000).toISOString();
+const db = {
+  users: [
+    U('t1', { role: 'trainer' }), U('t2', { role: 'trainer' }),
+    U('s1', { role: 'student', trainerId: 't1' }), U('s2', { role: 'student', trainerId: 't1' }),
+    U('s3', { role: 'student', trainerId: 't2' }),
+    U('solo'), U('solo2'), U('adm')
+  ],
+  creds: [], subs: [],
+  invites: [
+    { code: 'EXPIRED', kind: 'student', trainerId: 't1', created: past(), expires: past() },
+    { code: 'REVOKED', kind: 'student', trainerId: 't1', created: past(), expires: future(), revoked: true },
+    { code: 'USED', kind: 'student', trainerId: 't1', created: past(), expires: future(), usedBy: 's1' },
+    { code: 'LEGACY', created: past() }
+  ]
+};
+fs.writeFileSync(path.join(dir, 'db.json'), JSON.stringify(db));
+const today = new Date().toISOString().slice(0, 10);
+writeState(dir, 's1', { unit: 'kg', workouts: [
+  { id: 'w1', d: today, name: 'A', start: 0, end: 1800000, vol: 500, entries: [{ id: '0001', sets: [{ w: 40, r: 10, done: true }, { w: 50, r: 8, done: true }, { w: 99, r: 1, done: false }] }] },
+  { id: 'w0', d: '2020-01-01', name: 'velho', entries: [] }
+], bodyweight: [{ d: today, w: 80 }] });
+writeState(dir, 's3', { unit: 'kg', workouts: [{ id: 'x', d: today, name: 'segredo-de-t2', entries: [] }] });
+
+const cookie = id => {
+  const p = `${id}:${Date.now() + 3600000}:0`;
+  return 'gymsid=' + p + '.' + crypto.createHmac('sha256', SECRET).update(p).digest('base64url');
+};
+let base, child;
+async function call(method, url, who, body) {
+  const r = await fetch(base + url, { method, headers: { 'Content-Type': 'application/json', ...(who ? { cookie: cookie(who) } : {}) }, body: body && method !== 'GET' ? JSON.stringify(body) : undefined });
+  return { status: r.status, body: await r.json().catch(() => ({})) };
+}
+const freePort = () => new Promise(r => { const s = net.createServer().listen(0, () => { const p = s.address().port; s.close(() => r(p)); }); });
+
+before(async () => {
+  const port = await freePort();
+  base = 'http://127.0.0.1:' + port;
+  child = spawn(process.execPath, [path.join(path.dirname(fileURLToPath(import.meta.url)), '..', 'server.js')],
+    { env: { ...process.env, PORT: port, DATA_DIR: dir, INVITE_ONLY: '1', ADMIN_UIDS: 'adm', ORIGIN: 'http://localhost:8080' }, stdio: 'ignore' });
+  for (let i = 0; i < 100; i++) { try { if ((await fetch(base + '/api/health')).ok) return; } catch {} await new Promise(r => setTimeout(r, 100)); }
+  throw new Error('server did not start');
+});
+after(() => child?.kill());
+
+const PLAN = { name: 'Hipertrofia', days: [{ name: 'A', items: [{ id: '0025', sets: 4, reps: 8, mode: 'reps', weight: 60, restSec: 90, note: 'controle' }] }, { name: 'B', items: [{ id: '0043', sets: 3, reps: 10, weight: 80 }] }] };
+
+test('convite: estados no check público', async () => {
+  const { body: ok } = await call('POST', '/api/trainer/invites/new', 't1', { days: 3 });
+  assert.equal(ok.invite.state, 'ok');
+  const chk = async c => (await call('GET', '/api/invite/check?code=' + c)).body;
+  const good = await chk(ok.invite.code);
+  assert.equal(good.valid, true); assert.equal(good.trainerName, 't1'); assert.equal(good.trainerId, undefined);
+  assert.deepEqual([await chk('EXPIRED'), await chk('REVOKED'), await chk('USED'), await chk('NOPE')].map(x => x.reason), ['expired', 'revoked', 'used', 'unknown']);
+});
+
+test('cadastro com INVITE_ONLY: sem código, expirado, revogado, usado => 403; válido => 200', async () => {
+  const opt = code => call('POST', '/api/register/options', null, { name: 'Novo', code });
+  assert.equal((await opt('')).status, 403);
+  for (const c of ['EXPIRED', 'REVOKED', 'USED', 'NOPE']) assert.equal((await opt(c)).status, 403, c);
+  const { body } = await call('POST', '/api/trainer/invites/new', 't1', {});
+  assert.equal((await opt(body.invite.code.toLowerCase())).status, 200);   // case-insensitive
+  assert.equal((await opt('LEGACY')).status, 200);                           // convite antigo do admin segue valendo
+});
+
+test('resgate por conta existente: válido, reutilizado, revogado, expirado', async () => {
+  const mk = async () => (await call('POST', '/api/trainer/invites/new', 't1', {})).body.invite.code;
+  const c1 = await mk();
+  const r = await call('POST', '/api/invite/accept', 'solo', { code: c1 });
+  assert.equal(r.status, 200); assert.equal(r.body.role, 'student');
+  assert.equal((await call('GET', '/api/me', 'solo')).body.user.trainerName, 't1');
+  // reutilizado, por outra conta
+  assert.equal((await call('POST', '/api/invite/accept', 'solo2', { code: c1 })).status, 403);
+  // revogado
+  const c2 = await mk();
+  assert.equal((await call('POST', '/api/trainer/invites/revoke', 't1', { code: c2 })).status, 200);
+  assert.equal((await call('POST', '/api/invite/accept', 'solo2', { code: c2 })).status, 403);
+  // expirado
+  assert.equal((await call('POST', '/api/invite/accept', 'solo2', { code: 'EXPIRED' })).status, 403);
+  // sem sessão
+  assert.equal((await call('POST', '/api/invite/accept', null, { code: await mk() })).status, 401);
+  // trainer não vira aluno; aluno com personal não troca sem sair
+  assert.equal((await call('POST', '/api/invite/accept', 't2', { code: await mk() })).status, 400);
+  assert.equal((await call('POST', '/api/invite/accept', 's3', { code: await mk() })).status, 400);
+  // o aluno que entrou por convite aparece para o personal certo
+  const { body } = await call('GET', '/api/trainer/students', 't1');
+  assert.ok(body.students.some(s => s.id === 'solo'));
+});
+
+test('personal só revoga convite próprio; revogar convite usado falha', async () => {
+  const c = (await call('POST', '/api/trainer/invites/new', 't1', {})).body.invite.code;
+  assert.equal((await call('POST', '/api/trainer/invites/revoke', 't2', { code: c })).status, 404);
+  assert.equal((await call('POST', '/api/trainer/invites/revoke', 't1', { code: 'USED' })).status, 400);
+  assert.equal((await call('GET', '/api/trainer/invites', 't2')).body.invites.some(i => i.code === c), false);
+});
+
+test('rotas do personal exigem papel trainer', async () => {
+  for (const [m, u] of [['GET', '/api/trainer/students'], ['GET', '/api/trainer/plans'], ['POST', '/api/trainer/plans/save'], ['POST', '/api/trainer/invites/new'], ['GET', '/api/trainer/student?id=s1']]) {
+    assert.equal((await call(m, u, null, {})).status, 401, u);
+    assert.equal((await call(m, u, 's1', {})).status, 403, u);
+    assert.equal((await call(m, u, 'solo2', {})).status, 403, u);
+  }
+});
+
+test('fichas: criar, validar, editar sobe versão, arquivar', async () => {
+  assert.equal((await call('POST', '/api/trainer/plans/save', 't1', { name: 'x', days: [] })).status, 400);
+  assert.equal((await call('POST', '/api/trainer/plans/save', 't1', { name: 'x', days: [{ name: 'A', items: [{ id: '../x' }] }] })).status, 400);
+  const { body } = await call('POST', '/api/trainer/plans/save', 't1', PLAN);
+  assert.equal(body.plan.version, 1);
+  assert.equal(body.plan.days[0].items[0].restSec, 90);
+  const up = await call('POST', '/api/trainer/plans/save', 't1', { ...PLAN, id: body.plan.id, name: 'Hipertrofia 2' });
+  assert.equal(up.body.plan.version, 2);
+  assert.equal((await call('POST', '/api/trainer/plans/archive', 't1', { id: body.plan.id })).body.archived, true);
+  assert.equal((await call('POST', '/api/trainer/plans/assign', 't1', { id: body.plan.id, studentIds: ['s1'] })).status, 400); // arquivada
+  await call('POST', '/api/trainer/plans/archive', 't1', { id: body.plan.id, archived: false });
+});
+
+test('isolamento entre personais: fichas e alunos', async () => {
+  const plan = (await call('POST', '/api/trainer/plans/save', 't1', PLAN)).body.plan;
+  // t2 não vê, não edita, não arquiva, não atribui a ficha de t1
+  assert.equal((await call('GET', '/api/trainer/plans', 't2')).body.plans.some(p => p.id === plan.id), false);
+  assert.equal((await call('POST', '/api/trainer/plans/save', 't2', { ...PLAN, id: plan.id })).status, 404);
+  assert.equal((await call('POST', '/api/trainer/plans/archive', 't2', { id: plan.id })).status, 404);
+  assert.equal((await call('POST', '/api/trainer/plans/assign', 't2', { id: plan.id, studentIds: ['s3'] })).status, 404);
+  // t1 não atribui a aluno de t2 (tudo-ou-nada: nem o s1 válido é atribuído)
+  assert.equal((await call('POST', '/api/trainer/plans/assign', 't1', { id: plan.id, studentIds: ['s1', 's3'] })).status, 404);
+  assert.equal((await call('GET', '/api/student/plans', 's1')).body.plans.length, 0);
+  // t1 não lê nem remove aluno de t2; t2 não lê aluno de t1
+  assert.equal((await call('GET', '/api/trainer/student?id=s3', 't1')).status, 404);
+  assert.equal((await call('POST', '/api/trainer/students/remove', 't1', { id: 's3' })).status, 404);
+  assert.equal((await call('GET', '/api/trainer/student?id=s1', 't2')).status, 404);
+  // não dá para consultar outro personal ou usuário solto como "aluno"
+  assert.equal((await call('GET', '/api/trainer/student?id=t2', 't1')).status, 404);
+  assert.equal((await call('GET', '/api/trainer/student?id=solo2', 't1')).status, 404);
+  assert.equal((await call('GET', '/api/trainer/students', 't2')).body.students.map(s => s.id).join(), 's3');
+});
+
+test('atribuição e isolamento entre alunos', async () => {
+  const plan = (await call('POST', '/api/trainer/plans/save', 't1', PLAN)).body.plan;
+  const a = await call('POST', '/api/trainer/plans/assign', 't1', { id: plan.id, studentIds: ['s1'] });
+  assert.equal(a.body.assigned, 1);
+  const mine = (await call('GET', '/api/student/plans', 's1')).body;
+  assert.equal(mine.trainer.name, 't1');
+  assert.ok(mine.plans.some(p => p.id === plan.id));
+  assert.equal((await call('GET', '/api/student/plans', 's2')).body.plans.some(p => p.id === plan.id), false);  // colega do mesmo personal
+  assert.equal((await call('GET', '/api/student/plans', 's3')).body.plans.length, 0);
+  assert.equal((await call('GET', '/api/student/plans', 'solo2')).body.plans.length, 0);
+  assert.equal((await call('GET', '/api/student/plans')).status, 401);
+  // aluno não acessa acompanhamento de ninguém, nem o próprio, pela rota do personal
+  assert.equal((await call('GET', '/api/trainer/student?id=s1', 's1')).status, 403);
+  // ficha arquivada some para o aluno; editar sobe versão
+  await call('POST', '/api/trainer/plans/archive', 't1', { id: plan.id });
+  assert.equal((await call('GET', '/api/student/plans', 's1')).body.plans.some(p => p.id === plan.id), false);
+  await call('POST', '/api/trainer/plans/archive', 't1', { id: plan.id, archived: false });
+  await call('POST', '/api/trainer/plans/unassign', 't1', { id: plan.id, studentId: 's1' });
+  assert.equal((await call('GET', '/api/student/plans', 's1')).body.plans.some(p => p.id === plan.id), false);
+});
+
+test('aluno removido deixa de ser visto e perde as fichas', async () => {
+  const plan = (await call('POST', '/api/trainer/plans/save', 't1', PLAN)).body.plan;
+  await call('POST', '/api/trainer/plans/assign', 't1', { id: plan.id, studentIds: ['s2'] });
+  assert.equal((await call('POST', '/api/trainer/students/remove', 't1', { id: 's2' })).status, 200);
+  assert.equal((await call('GET', '/api/trainer/student?id=s2', 't1')).status, 404);
+  assert.equal((await call('GET', '/api/student/plans', 's2')).body.plans.length, 0);
+});
+
+test('acompanhamento: 30 dias, cargas, frequência, sem dados extras', async () => {
+  const { status, body } = await call('GET', '/api/trainer/student?id=s1', 't1');
+  assert.equal(status, 200);
+  const p = body.progress;
+  assert.equal(p.frequency.workouts, 1);            // o treino de 2020 fica de fora
+  assert.equal(p.frequency.daysTrained, 1);
+  assert.equal(p.workouts[0].sets, 2);              // série não concluída não conta
+  assert.equal(p.workouts[0].entries[0].top, 50);
+  assert.equal(p.best['0001'].w, 50);
+  assert.equal(JSON.stringify(body).includes('bodyweight'), false);
+  assert.equal(JSON.stringify(body).includes('segredo-de-t2'), false);
+});
+
+test('aluno sai do personal', async () => {
+  assert.equal((await call('POST', '/api/student/leave', 's1')).status, 200);
+  assert.equal((await call('GET', '/api/trainer/student?id=s1', 't1')).status, 404);
+  assert.equal((await call('POST', '/api/student/leave', 'solo2')).status, 400);
+});
+
+test('convite de personal criado pelo admin', async () => {
+  // sem admin => 403
+  assert.equal((await call('POST', '/api/admin/invites/new', 't1', { role: 'trainer' })).status, 403);
+  const { body } = await call('POST', '/api/admin/invites/new', 'adm', { role: 'trainer' });
+  assert.equal(body.invite.kind, 'trainer');
+  assert.equal((await call('POST', '/api/register/options', null, { name: 'P', code: body.invite.code })).status, 200);
+  // conta existente vira personal; aluno não
+  assert.equal((await call('POST', '/api/invite/accept', 'solo2', { code: body.invite.code })).body.role, 'trainer');
+  const b2 = (await call('POST', '/api/admin/invites/new', 'adm', { role: 'trainer' })).body;
+  assert.equal((await call('POST', '/api/invite/accept', 's3', { code: b2.invite.code })).status, 400);
+});
+
+test('unidade: cleanPlan e summarizeProgress', () => {
+  assert.ok(cleanPlan({ name: 'a', days: [{ name: 'A', items: [{ id: '1', sets: 999, reps: -4, weight: 'x' }] }] }).plan.days[0].items[0].sets <= 20);
+  assert.ok(cleanPlan({ name: ' ', days: [] }).error);
+  const r = summarizeProgress({ workouts: [] }, new Date('2026-12-04T12:00:00Z'));
+  assert.equal(r.frequency.daysTrained, 0); assert.equal(r.from, '2026-11-05');
+});

@@ -4,7 +4,7 @@ import { useStore, DEF, hasData } from '../store/useStore.js'
 import { useUI } from '../store/useUI.js'
 import { ACCENTS, todayISO, localTZ } from '../lib/format.js'
 import { effortOf } from '../lib/history.js'
-import { webauthnOK, passkeyLogin, passkeyRegister, IS_ANDROID } from '../lib/api.js'
+import { webauthnOK, passkeyLogin, passkeyRegister, IS_ANDROID, api } from '../lib/api.js'
 import { pushSupported, enablePush, disablePush, sendTestPush } from '../lib/push.js'
 import { wakeLockSupported } from '../lib/wakelock.js'
 import { t, LANGS, INSTR_LANGS } from '../lib/i18n.js'
@@ -89,6 +89,10 @@ export default function Settings() {
           onClick={() => window.open(REPO, '_blank', 'noopener')} />
       </> : user ? <>
         <Row icon="personCircle" iconTint="var(--grey)" title={user.name} subtitle={t('Signed in with passkey — data syncs to this profile.')} />
+        {user.role === 'trainer' && <Row icon="clipboard" iconTint="var(--acc)" title={t('Trainer panel')} subtitle={t('Students, plans and progress')} accessory="chevron" onClick={() => nav('/trainer')} />}
+        {user.role === 'student' && <Row icon="person" iconTint="var(--acc)" title={t('Trainer: {0}', user.trainerName || '')} subtitle={t('Leave your trainer')} accessory="chevron"
+          onClick={() => confirmSheet({ title: t('Leave your trainer?'), message: t('You keep your workouts, but plans from your trainer stop being updated.'), confirmText: t('Leave'), danger: true, onConfirm: async () => { try { await api('/api/student/leave', { method: 'POST', body: '{}' }); setUser({ ...user, role: null, trainerName: null }) } catch (e) { toast(e.message) } } })} />}
+        {!user.role && <Row icon="link" iconTint="var(--blue)" title={t('I have an invite code')} accessory="chevron" onClick={() => { const c = (prompt(t('Invite code')) || '').trim().toUpperCase(); if (c) nav('/join/' + c) }} />}
         {user.admin && <Row icon="wrench" iconTint="var(--indigo)" title={t('Admin dashboard')} accessory="chevron" onClick={() => nav('/admin')} />}
         <Row icon="signOut" iconTint="var(--red)" title={t('Sign out')} danger onClick={() => confirmSheet({ title: t('Sign out?'), message: t('Your data is synced to your profile first, then cleared from this device.'), confirmText: t('Sign out'), danger: true, onConfirm: () => { signOut(); nav('/home') } })} />
         <Row icon="shield" iconTint="var(--red)" title={t('Sign out everywhere')} subtitle={t('Ends this profile’s sessions on all your devices.')} danger onClick={signOutEverywhere} />

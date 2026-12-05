@@ -5,21 +5,24 @@ import { hasData } from '../store/useStore.js'
 import { t } from '../lib/i18n.js'
 import { DEMO, REPO } from '../lib/demo.js'
 import { useState, useRef, useEffect } from 'react'
+import { codeFromHash } from '../lib/trainer.js'
 import Icon from '../components/Icon.jsx'
 import { Button } from '../components/ui.jsx'
 
-function RegisterSheet({ close }) {
+function RegisterSheet({ close, initialCode = '' }) {
   const { setUser, pushState, pullState } = useStore()
   const [name, setName] = useState('')
-  const [code, setCode] = useState('')
+  const [code, setCode] = useState(initialCode)
   const [inviteOnly, setInviteOnly] = useState(false)
   const ref = useRef(null)
   useEffect(() => { setTimeout(() => ref.current?.focus(), 250) }, [])
+  const [trainerName, setTrainerName] = useState('')
   useEffect(() => { api('/api/config').then(c => setInviteOnly(!!c.invite_only)).catch(() => {}) }, [])
+  useEffect(() => { if (initialCode) api('/api/invite/check?code=' + encodeURIComponent(initialCode)).then(r => setTrainerName(r.valid ? (r.trainerName || t('your trainer')) : '')).catch(() => {}) }, [])
   const go = async () => {
     const n = name.trim()
     if (!n) { useUI.getState().toast(t('Enter a name')); return }
-    if (inviteOnly && !code.trim()) { useUI.getState().toast(t('An invite code is required')); return }
+    if ((inviteOnly) && !code.trim()) { useUI.getState().toast(t('An invite code is required')); return }
     try {
       const u = await passkeyRegister(n, code.trim())
       setUser(u); close()
@@ -31,7 +34,8 @@ function RegisterSheet({ close }) {
     <h3>{t('Create your profile')}</h3>
     <div className="muted small" style={{ marginBottom: 14 }}>{t('Pick a name, then confirm with {0}. The passkey is saved in your device — no password needed.', BIO)}</div>
     <input ref={ref} className="input" placeholder={t('Your name')} maxLength={40} value={name} onChange={e => setName(e.target.value)} />
-    {inviteOnly && <>
+    {trainerName && <div className="card small" style={{ margin: '10px 0' }}>{t('Invite from {0}', trainerName)}</div>}
+    {(inviteOnly || initialCode) && <>
       <div style={{ height: 10 }} />
       <input className="input" placeholder={t('Invite code')} maxLength={40} value={code}
         onChange={e => setCode(e.target.value.toUpperCase())} style={{ letterSpacing: '.14em', fontWeight: 600, textAlign: 'center' }} />
@@ -44,6 +48,9 @@ function RegisterSheet({ close }) {
 
 export default function Login() {
   const { setUser, pullState, setGuest } = useStore()
+  const inviteCode = codeFromHash()
+  // Link de convite (#/join/CODE) aberto por quem ainda não tem conta: já abre o cadastro.
+  useEffect(() => { if (inviteCode && webauthnOK()) useUI.getState().openSheet(close => <RegisterSheet close={close} initialCode={inviteCode} />) }, [])
   const signIn = async () => {
     try { const u = await passkeyLogin(); setUser(u); await pullState(); useUI.getState().toast(t('Welcome back, {0}', u.name)) }
     catch (e) { if (e.name !== 'NotAllowedError' && e.name !== 'AbortError') useUI.getState().toast(e.message || t('Sign-in failed')) }

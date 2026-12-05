@@ -106,6 +106,9 @@ export default function Home() {
     </div>
 
     {coachOn && <CoachCard nav={nav} />}
+    {user?.role === 'trainer' && <div className="card"><div className="today-row" onClick={() => nav('/trainer')}>
+      <div className="row" style={{ gap: 9 }}><span className="lrow-i"><Icon name="clipboard" /></span><div><div className="lbl2">{t('Trainer panel')}</div><div className="ttl">{t('Students, plans and progress')}</div></div></div>
+      <Icon name="chevronRight" className="chev" /></div></div>}
 
     {!S.routines.length && !S.active && (
       <div className="card">
