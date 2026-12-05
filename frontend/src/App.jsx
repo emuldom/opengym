@@ -28,6 +28,7 @@ import Trainer from './views/Trainer.jsx'
 import TrainerPlan from './views/TrainerPlan.jsx'
 import TrainerStudent from './views/TrainerStudent.jsx'
 import Join from './views/Join.jsx'
+import BrandEdit from './views/BrandEdit.jsx'
 import Coach from './views/Coach.jsx'
 import CoachIntake from './views/CoachIntake.jsx'
 import CoachProposal from './views/CoachProposal.jsx'
@@ -46,10 +47,12 @@ function Shell() {
   const navigate = useNavigate()
   const loc = useLocation()
   const { S, user, ready } = useStore()
+  const brandAccent = useStore(s => s.config?.brand?.accent)
   const isGuest = useStore(s => s.isGuest())
   const langV = useLang()   // re-renders the whole shell when the language (pack) changes
   useEffect(() => { setNav(navigate) }, [navigate])
-  useEffect(() => { applyPrefs(S.theme, S.accent) }, [S.theme, S.accent])
+  // sem cor escolhida pelo usuário, vale a cor do dono do app
+  useEffect(() => { applyPrefs(S.theme, S.accent || brandAccent) }, [S.theme, S.accent, brandAccent])
   useEffect(() => { setLang(S.lang || detectLang()) }, [S.lang])
   useEffect(() => { document.documentElement.lang = S.lang || detectLang() }, [langV, S.lang])
   // every tab/route change starts at the top of the page
@@ -93,6 +96,7 @@ function Shell() {
               <Route path="/trainer/student/:id" element={<TrainerStudent />} />
               <Route path="/join/:code" element={<Join />} />
               <Route path="/admin" element={user?.admin ? <Admin /> : <Navigate to="/home" replace />} />
+              <Route path="/admin/brand" element={user?.admin ? <BrandEdit /> : <Navigate to="/home" replace />} />
               <Route path="*" element={<Navigate to="/home" replace />} />
             </Routes>
           )}

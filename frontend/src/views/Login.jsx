@@ -6,6 +6,7 @@ import { t } from '../lib/i18n.js'
 import { DEMO, REPO } from '../lib/demo.js'
 import { useState, useRef, useEffect } from 'react'
 import { codeFromHash } from '../lib/trainer.js'
+import { appNameOf, iconUrl, isAcademia } from '../lib/brand.js'
 import Icon from '../components/Icon.jsx'
 import { Button } from '../components/ui.jsx'
 
@@ -51,6 +52,7 @@ function RegisterSheet({ close, initialCode = '' }) {
 
 export default function Login() {
   const { setUser, pullState, setGuest } = useStore()
+  const brand = useStore(s => s.config?.brand)
   const inviteCode = codeFromHash()
   // Link de convite (#/join/CODE) aberto por quem ainda não tem conta: já abre o cadastro.
   useEffect(() => { if (inviteCode && webauthnOK()) useUI.getState().openSheet(close => <RegisterSheet close={close} initialCode={inviteCode} />) }, [])
@@ -59,8 +61,10 @@ export default function Login() {
     catch (e) { if (e.name !== 'NotAllowedError' && e.name !== 'AbortError') useUI.getState().toast(e.message || t('Sign-in failed')) }
   }
   const head = <>
-    <div style={{ fontSize: 54, display: 'flex', justifyContent: 'center', color: 'var(--acc)' }}><Icon name="dumbbell" /></div>
-    <h1 style={{ fontSize: 34, fontWeight: 700, letterSpacing: '-.028em', margin: '10px 0 4px' }}>openGym</h1>
+    {brand?.logoV ? <div className="brand-logo-login"><img src={iconUrl(brand, 512)} alt="" /></div>
+      : <div style={{ fontSize: 54, display: 'flex', justifyContent: 'center', color: 'var(--acc)' }}><Icon name="dumbbell" /></div>}
+    <h1 style={{ fontSize: 34, fontWeight: 700, letterSpacing: '-.028em', margin: '10px 0 4px', overflowWrap: 'anywhere' }}>{DEMO ? 'openGym' : appNameOf(brand)}</h1>
+    {!DEMO && brand?.owner && <div className="dim small" style={{ marginBottom: 4 }}>{isAcademia(brand) ? brand.owner : [brand.owner, brand.cref && 'CREF ' + brand.cref].filter(Boolean).join(' · ')}</div>}
   </>
   const wrap = { display: 'flex', flexDirection: 'column', justifyContent: 'center', minHeight: 'calc(78vh / var(--tz,1))', textAlign: 'center' }
 
@@ -82,15 +86,18 @@ export default function Login() {
   return (
     <div className="narrow" style={wrap}>
       {head}
-      <div className="muted" style={{ marginBottom: 34 }}>{t('Your workouts. Your weights. Your profile.')}</div>
+      <div className="muted" style={{ marginBottom: 34 }}>{brand?.tagline || t('Your workouts. Your weights. Your profile.')}</div>
       {webauthnOK() ? <>
         <Button variant="primary" icon="person" onClick={signIn}>{t('Sign in with passkey')}</Button>
         <div style={{ height: 10 }} />
         <Button icon="sparkles" onClick={() => useUI.getState().openSheet(close => <RegisterSheet close={close} />)}>{t('Create new profile')}</Button>
         <div style={{ height: 10 }} />
       </> : <div className="card small muted" style={{ textAlign: 'left' }}>{t("This browser doesn't support passkeys — you can still use openGym locally on this device.")}</div>}
-      <Button variant="ghost" className="dim" onClick={() => setGuest(true)}>{t('Continue without account')}</Button>
+      {/* No app vendido o acesso é por convite: usar sem conta só se o dono permitir. Sem passkey,
+          é a única saída, então continua aparecendo. */}
+      {(brand?.allowGuest || !brand?.name || !webauthnOK()) && <Button variant="ghost" className="dim" onClick={() => setGuest(true)}>{t('Continue without account')}</Button>}
       <div className="dim small" style={{ marginTop: 26, lineHeight: 1.5 }}>{t('Passkeys use {0} — no passwords.', t(BIO))}<br />{t('Each profile keeps its own plan, workouts & body weight.')}</div>
+      {brand?.name && <div className="dim small" style={{ marginTop: 18, opacity: .7 }}>{t('Powered by {0} (free software)', 'openGym')}</div>}
     </div>
   )
 }

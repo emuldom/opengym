@@ -323,3 +323,30 @@ test('personal comum não acessa as rotas de admin; aluno não acessa as de pers
   for (const u of ['/api/trainer/students', '/api/trainer/plans', '/api/trainer/invites']) assert.equal((await call('GET', u, 'sadm')).status, 403, u);
   assert.equal((await call('GET', '/api/me', 'solo4')).body.user.profile, null);
 });
+
+test('dados do negócio: público lê, só o admin grava, logo inválido é recusado', async () => {
+  const pub = await call('GET', '/api/brand');
+  assert.equal(pub.status, 200); assert.equal(pub.body.brand.mode, 'personal'); assert.equal(pub.body.brand.name, '');
+  const form = { mode: 'academia', name: 'Academia Teste', whatsapp: '91999998888', accent: 'teal' };
+  assert.equal((await call('PUT', '/api/admin/brand', null, form)).status, 401);
+  assert.equal((await call('PUT', '/api/admin/brand', 't1', form)).status, 403);
+  assert.equal((await call('PUT', '/api/admin/brand', 'adm', { ...form, logo: { icon512: 'data:image/png;base64,AAAA', icon180: 'x' } })).status, 400);
+  const ok = await call('PUT', '/api/admin/brand', 'adm', form);
+  assert.equal(ok.status, 200); assert.equal(ok.body.brand.whatsapp, '5591999998888');
+  const cfg = (await call('GET', '/api/config')).body;
+  assert.equal(cfg.brand.name, 'Academia Teste'); assert.equal(cfg.brand.mode, 'academia');
+  const man = await fetch(base + '/api/manifest.webmanifest').then(r => r.json());
+  assert.equal(man.name, 'Academia Teste'); assert.equal(man.icons[0].src, '/icon-180.png');
+  const icon = await fetch(base + '/api/brand/icon?size=180', { redirect: 'manual' });
+  assert.equal(icon.status, 302);
+  const png = Buffer.concat([Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]), Buffer.alloc(100, 1)]);
+  const durl = 'data:image/png;base64,' + png.toString('base64');
+  const withLogo = await call('PUT', '/api/admin/brand', 'adm', { ...form, logo: { icon512: durl, icon180: durl } });
+  assert.ok(withLogo.body.brand.logoV > 0);
+  const got = await fetch(base + '/api/brand/icon?size=512');
+  assert.equal(got.headers.get('content-type'), 'image/png');
+  assert.equal(Buffer.from(await got.arrayBuffer()).length, png.length);
+  // gravar de novo sem logo mantém o logo; removeLogo tira
+  assert.ok((await call('PUT', '/api/admin/brand', 'adm', form)).body.brand.logoV > 0);
+  assert.equal((await call('PUT', '/api/admin/brand', 'adm', { ...form, removeLogo: true })).body.brand.logoV, 0);
+});

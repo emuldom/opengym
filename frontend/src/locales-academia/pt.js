@@ -1,0 +1,32 @@
+// Modo academia (dados do negócio → "Academia"): o mesmo app, mas quem monta as fichas é o
+// "professor" da academia, e não o "personal". Só as frases que mudam ficam aqui; o resto vem
+// de locales/pt.js. As mensagens de convite têm frases próprias em components/InviteShare.jsx.
+export default {
+  "Invitation to be a trainer with {0}": "Convite para ser professor com {0}",
+  "Trainer panel": "Painel do professor",
+  "You are now linked to your trainer": "Você agora está vinculado ao seu professor",
+  "Trainer invite": "Convite de professor",
+  "Your account becomes a trainer account.": "Sua conta passa a ser uma conta de professor.",
+  "Your trainer will be able to send you workout plans and see your workouts.": "Seu professor poderá enviar fichas de treino e acompanhar seus treinos.",
+  "your trainer": "seu professor",
+  "Trainer: {0}": "Professor: {0}",
+  "Leave your trainer": "Sair do professor",
+  "Leave your trainer?": "Sair do seu professor?",
+  "You keep your workouts, but plans from your trainer stop being updated.": "Você mantém seus treinos, mas as fichas do professor deixam de ser atualizadas.",
+  "From your trainer": "Do seu professor",
+  "trainer account required": "É preciso ser uma conta de professor",
+  "a trainer account cannot become a student": "Uma conta de professor não pode virar aluno",
+  "you already have a trainer — leave them first": "Você já tem um professor — saia dele primeiro",
+  "a student account cannot become a trainer": "Uma conta de aluno não pode virar professor",
+  "you are already a trainer": "Você já é professor",
+  "Your trainer will see your workouts, the weights you lift and how often you train. You can leave at any time.": "Seu professor vai ver seus treinos, as cargas que você usa e a frequência com que você treina. Você pode sair a qualquer momento.",
+  "From your trainer · no longer syncing": "Do seu professor · não sincroniza mais",
+  "Trainer’s note": "Observação do professor",
+  "Type the code your trainer sent you.": "Digite o código que seu professor enviou.",
+  "Trainer": "Professor",
+  "Your trainer": "Seu professor",
+  "Create trainer invite": "Criar convite de professor",
+  "Trainer invite ready": "Convite de professor pronto",
+  "Welcome, {0}! You are now linked to your trainer": "Bem-vindo, {0}! Você agora está vinculado ao seu professor",
+  "Welcome! You are now linked to your trainer": "Bem-vindo! Você agora está vinculado ao seu professor",
+}

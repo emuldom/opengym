@@ -11,12 +11,38 @@ import { t, LANGS, INSTR_LANGS, detectLang } from '../lib/i18n.js'
 import { TEXT_LEVELS, useTextLevel, setLevel } from '../lib/textsize.js'
 import { DEMO, REPO } from '../lib/demo.js'
 import { isTrainer, isStudent, profileOf } from '../lib/trainer.js'
+import { appNameOf, hasContact, isAcademia, waLink, igLink, fmtPhone } from '../lib/brand.js'
 import { MOBILE, shareExport, syncReminder } from '../lib/mobile.js'
 import { loadStarterPlan, confirmSheet, importFromApp } from '../sheets.jsx'
 import { coachAvailable, hasConsent } from '../lib/coach.js'
 import { forgetCoach } from '../lib/coach-api.js'
 import Icon from '../components/Icon.jsx'
 import { Section, Row, SelectRow, Switch, Segmented, Button, TextField } from '../components/ui.jsx'
+
+// AGPL: quem usa o app pela rede tem direito ao código desta versão (o fork, com as mudanças).
+const SOURCE = 'https://github.com/emuldom/opengym'
+
+function BrandContact({ brand }) {
+  const academia = isAcademia(brand)
+  const title = academia ? brand.name : brand.owner || brand.name
+  const sub = [academia ? brand.owner : brand.name !== title ? brand.name : '', brand.cref && 'CREF ' + brand.cref].filter(Boolean).join(' · ')
+  const place = [brand.address, brand.city].filter(Boolean).join(' — ')
+  return <Section title={academia ? t('Your gym') : t('Your trainer')}>
+    <Row icon={academia ? 'dumbbell' : 'personCircle'} iconTint="var(--acc)" title={title} subtitle={sub || null} />
+    {brand.welcome && <div className="lrow small muted brand-welcome" style={{ paddingTop: 10, paddingBottom: 12 }}>{brand.welcome}</div>}
+    {place && <Row icon="flag" iconTint="var(--red)" title={place} accessory="chevron"
+      onClick={() => window.open('https://www.google.com/maps/search/?api=1&query=' + encodeURIComponent(place), '_blank', 'noopener')} />}
+    {brand.hours && <Row icon="clock" iconTint="var(--orange)" title={t('Opening hours')} subtitle={<span className="brand-welcome">{brand.hours}</span>} />}
+    {brand.whatsapp && <Row icon="chatBubble" iconTint="#25a244" title="WhatsApp" subtitle={fmtPhone(brand.whatsapp)} accessory="chevron"
+      onClick={() => window.open(waLink(brand.whatsapp), '_blank', 'noopener')} />}
+    {brand.instagram && <Row icon="star" iconTint="var(--pink)" title="Instagram" subtitle={'@' + brand.instagram} accessory="chevron"
+      onClick={() => window.open(igLink(brand.instagram), '_blank', 'noopener')} />}
+    {brand.email && <Row icon="mail" iconTint="var(--blue)" title={t('E-mail')} subtitle={brand.email} accessory="chevron"
+      onClick={() => { location.href = 'mailto:' + brand.email }} />}
+    {brand.site && <Row icon="globe" iconTint="var(--teal)" title={t('Website')} subtitle={brand.site.replace(/^https?:\/\/(www\.)?/, '').replace(/\/$/, '')} accessory="chevron"
+      onClick={() => window.open(brand.site, '_blank', 'noopener')} />}
+  </Section>
+}
 
 export default function Settings() {
   const nav = useNavigate()
@@ -96,6 +122,7 @@ export default function Settings() {
         {isStudent(user) && <Row icon="person" iconTint="var(--acc)" title={t('Trainer: {0}', user.trainerName || '')} subtitle={t('Leave your trainer')} accessory="chevron"
           onClick={() => confirmSheet({ title: t('Leave your trainer?'), message: t('You keep your workouts, but plans from your trainer stop being updated.'), confirmText: t('Leave'), danger: true, onConfirm: async () => { try { await api('/api/student/leave', { method: 'POST', body: '{}' }); setUser({ ...user, role: null, trainerName: null }); await useStore.getState().syncAssigned() } catch (e) { toast(e.message) } } })} />}
         {!user.role && !isTrainer(user) && <Row icon="link" iconTint="var(--blue)" title={t('I have an invite code')} accessory="chevron" onClick={() => useUI.getState().openSheet(close => <InviteCodeSheet close={close} onGo={c => { close(); nav('/join/' + c) }} />)} />}
+        {user.admin && <Row icon="flag" iconTint="var(--acc)" title={t('Your business')} subtitle={config?.brand?.name ? (isAcademia(config.brand) ? t('Gym') : t('Personal trainer')) + ' · ' + config.brand.name : t('Name, logo, colour and contacts of your app')} accessory="chevron" onClick={() => nav('/admin/brand')} />}
         {user.admin && <Row icon="wrench" iconTint="var(--indigo)" title={t('Admin dashboard')} accessory="chevron" onClick={() => nav('/admin')} />}
         <Row icon="signOut" iconTint="var(--red)" title={t('Sign out')} danger onClick={() => confirmSheet({ title: t('Sign out?'), message: t('Your data is synced to your profile first, then cleared from this device.'), confirmText: t('Sign out'), danger: true, onConfirm: () => { signOut(); nav('/home') } })} />
         <Row icon="shield" iconTint="var(--red)" title={t('Sign out everywhere')} subtitle={t('Ends this profile’s sessions on all your devices.')} danger onClick={signOutEverywhere} />
@@ -107,6 +134,9 @@ export default function Settings() {
       )}
     </Section>
     {!user && !DEMO && !MOBILE && <p className="sect-f" style={{ marginTop: -18, marginBottom: 22 }}>{t('Guest mode — data lives only in this browser.')}</p>}
+
+    {/* ---------- o dono do app: recado e contatos (personal ou academia) ---------- */}
+    {!DEMO && !MOBILE && config?.brand?.name && (hasContact(config.brand) || config.brand.welcome) && <BrandContact brand={config.brand} />}
 
     {/* ---------- general ---------- */}
     <Section title={t('General')} footer={t('Note: switching units only changes the label — logged numbers are not converted.')}>
@@ -187,7 +217,7 @@ export default function Settings() {
         <span className="lrow-t">{t('Accent color')}</span>
         <div className="swatches">
           {Object.entries(ACCENTS).map(([k, c]) => (
-            <button key={k} className={'swatch' + ((S.accent || 'lime') === k ? ' on' : '')}
+            <button key={k} className={'swatch' + ((S.accent || useStore.getState().config?.brand?.accent || 'lime') === k ? ' on' : '')}
               style={{ background: c }} onClick={() => update(s => { s.accent = k })} aria-label={k} />
           ))}
         </div>
@@ -219,8 +249,9 @@ export default function Settings() {
     </Section>}
 
     <div className="dim small" style={{ textAlign: 'center', marginTop: 4, lineHeight: 1.6 }}>
-      openGym · {t('free & open source (AGPL v3)')}<br />
-      <a href="https://github.com/DuarteSantos8/openGym" target="_blank" rel="noopener">source code</a> · exercise data: hasaneyldrm/exercises-dataset (CC)
+      {config?.brand?.name ? <>{config.brand.name} · {t('powered by {0}', 'openGym')}<br /></> : null}
+      {'openGym'} · {t('free & open source (AGPL v3)')}<br />
+      <a href={SOURCE} target="_blank" rel="noopener">{t('source code')}</a> · {t('exercise data')}: hasaneyldrm/exercises-dataset (CC)
     </div>
   </div>
 }

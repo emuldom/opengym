@@ -46,3 +46,32 @@ Admin: `POST /api/admin/invites/new` aceita `{"role":"trainer"}`.
 - **Rotinas `tr-*` após sair/remover: decisão = MARCAR, não apagar.** O histórico de treinos aponta para elas. No próximo sync a rotina ganha `trainer.detached = true`, aparece como "Do seu personal · não sincroniza mais" e continua executável. Se a ficha voltar a ser atribuída, a marca sai.
 - **Treino do aluno:** observação e descanso do personal aparecem no exercício; o temporizador usa `restSec` da ficha (0 = sem descanso), senão o padrão do perfil.
 - **Admin:** botão "Criar convite de personal" (link + código; vale 30 dias). Configurações: "Tenho um código de convite" abre um campo próprio (sem `prompt()`).
+
+## Dados do negócio (marca do dono do app)
+
+Cada instalação vendida tem um dono: um **personal** ou uma **academia**. O admin preenche em
+**Configurações → Seu negócio** (tela `#/admin/brand`, rota `PUT /api/admin/brand`):
+
+| Campo | Personal | Academia |
+|---|---|---|
+| Tipo do app (a flag `mode`) | `personal` | `academia` |
+| Nome do app | nome do app/estúdio | nome da academia |
+| Responsável | seu nome | responsável |
+| CREF | do personal | do responsável técnico |
+| Endereço, cidade, horário | — | sim |
+| WhatsApp, e-mail, Instagram, site | sim | sim |
+| Logo (vira o ícone do celular), cor principal | sim | sim |
+| Recado de boas-vindas, permitir uso sem conta | sim | sim |
+
+O que muda com a flag:
+- **Academia**: "personal" vira "professor" em todas as telas (`frontend/src/locales-academia/pt.js`),
+  e o convite fala em nome da academia ("Oi! Aqui é {nome} — {academia}…").
+- **Personal**: o convite fala em nome do personal ("Oi! Sou {nome} e te convidei para treinar comigo pelo app {app}…").
+- Nos dois: o nome do app substitui "openGym" nas telas, no título da aba, no ícone e no nome
+  do app na tela inicial do celular (`/api/manifest.webmanifest`), na passkey e nas notificações.
+  O rodapé de Configurações mantém "com tecnologia openGym" e o link do código-fonte (exigência da AGPL).
+
+Guardado em `db.json` → `brand`; o logo fica em `DATA/brand-icon-512.png` e `brand-icon-180.png`.
+Padrões por variável de ambiente para uma instalação nova: `APP_MODE=academia|personal` e `BRAND_NAME`.
+A Fase 3 (academia com vários professores e o dono vendo todos os alunos) continua separada:
+hoje, no modo academia, cada professor vê só os próprios alunos.

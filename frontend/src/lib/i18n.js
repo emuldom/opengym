@@ -21,6 +21,8 @@ const DATE_LOCALES = {
 const localePacks = import.meta.glob('../locales/*.js')
 const instrPacks = import.meta.glob('../instr/*.js')
 const namePacks = import.meta.glob('../names/*.js')
+// Vocabulário do modo academia ("professor" no lugar de "personal"), por idioma.
+const academiaPacks = import.meta.glob('../locales-academia/*.js')
 
 // Exercise names live on the shared exercise objects; exercises.js registers a hook
 // that swaps them in place ({ exId: name } or null for English) on language change.
@@ -42,6 +44,11 @@ let lang = 'en'
 let dict = {}
 let instr = null            // { exId: [steps] } for the current language, null = English
 let version = 0
+// Marca do dono do app (dados do negócio): o nome substitui "openGym" nas frases e o modo
+// academia troca o vocabulário. Vem de GET /api/config, por setBrandTerms().
+let appName = ''
+let mode = 'personal'
+let overlay = {}
 const subs = new Set()
 const notify = () => { version++; subs.forEach(f => f()) }
 
@@ -50,7 +57,8 @@ export const dateLocale = () => DATE_LOCALES[lang] || 'en-GB'
 
 // Translate a source string; {0},{1}… are replaced with args (also on the English fallback).
 export function t(s, ...args) {
-  let v = dict[s] || s
+  let v = overlay[s] || dict[s] || s
+  if (appName) v = v.replaceAll('openGym', () => appName)
   for (let i = 0; i < args.length; i++) v = v.replaceAll('{' + i + '}', args[i])
   return v
 }
@@ -69,8 +77,25 @@ export async function setLang(l) {
     const np = namePacks['../names/' + l + '.js']
     applyNames(np ? (await np()).default : null)
   } catch (e) { dict = {}; instr = null; applyNames(null) }
+  await loadOverlay()
   notify()
 }
+
+async function loadOverlay() {
+  const pack = mode === 'academia' && academiaPacks['../locales-academia/' + lang + '.js']
+  try { overlay = pack ? (await pack()).default : {} } catch (e) { overlay = {} }
+}
+
+/** Nome do app e modo (personal | academia) do dono. Re-renderiza quem usa useLang(). */
+export async function setBrandTerms(brand) {
+  const name = (brand?.name || '').trim(), m = brand?.mode === 'academia' ? 'academia' : 'personal'
+  if (name === appName && m === mode) return
+  appName = name; mode = m
+  await loadOverlay()
+  notify()
+}
+export const getAppName = () => appName || 'openGym'
+export const getMode = () => mode
 
 // Re-renders the subscribing component (and its children) whenever the language changes.
 export function useLang() {

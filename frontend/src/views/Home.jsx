@@ -3,7 +3,7 @@ import { useNavigate } from 'react-router-dom'
 import { useStore } from '../store/useStore.js'
 import { effectiveRoutine, effectiveRoutineId, streakWeeks, lastBW, setsDoneActive } from '../lib/history.js'
 import { fmtNum, fmtDate, todayISO, isoOf, weekKey, DAYS } from '../lib/format.js'
-import { t, dateLocale } from '../lib/i18n.js'
+import { t, dateLocale, getAppName } from '../lib/i18n.js'
 import { bwSheet, goalSheet, dayOverrideSheet, calendarSheet, startFlow, loadStarterPlan, bwDeltaColor } from '../sheets.jsx'
 import LineChart from '../components/LineChart.jsx'
 import Icon from '../components/Icon.jsx'
@@ -12,7 +12,8 @@ import { glyphOf } from '../lib/glyphs.js'
 import { coachAvailable, hasConsent } from '../lib/coach.js'
 import { useCoachStatus } from '../lib/coach-api.js'
 import { DEMO } from '../lib/demo.js'
-import { isTrainer } from '../lib/trainer.js'
+import { isTrainer, isStudent } from '../lib/trainer.js'
+import { isAcademia } from '../lib/brand.js'
 import { MOBILE } from '../lib/mobile.js'
 
 // A job in flight or a proposal waiting is the only reason the Coach interrupts Home. When it
@@ -45,6 +46,12 @@ export default function Home() {
   const nav = useNavigate()
   const S = useStore(s => s.S)
   const user = useStore(s => s.user)
+  const brand = useStore(s => s.config?.brand)
+  // Recado de boas-vindas do dono (personal/academia): aparece para o aluno até ele fechar;
+  // se o dono mudar o texto, aparece de novo.
+  const [welcomeSeen, setWelcomeSeen] = useState(() => localStorage.getItem('gym_welcome_seen') || '')
+  const showWelcome = !!(isStudent(user) && brand?.welcome && welcomeSeen !== brand.welcome)
+  const closeWelcome = () => { localStorage.setItem('gym_welcome_seen', brand.welcome); setWelcomeSeen(brand.welcome) }
   const config = useStore(s => s.config)
   const [weekOffset, setWeekOffset] = useState(0)
   const coachOn = coachAvailable(config, user, { demo: DEMO, mobile: MOBILE })
@@ -79,9 +86,19 @@ export default function Home() {
 
   return <div className="narrow">
     <div className="hdr">
-      <div><h1>{user ? t('Hi {0}', user.name) : 'openGym'}</h1><div className="sub">{today.toLocaleDateString(dateLocale(), { weekday: 'long', day: 'numeric', month: 'long' })}</div></div>
+      <div><h1>{user ? t('Hi {0}', user.name) : getAppName()}</h1><div className="sub">{today.toLocaleDateString(dateLocale(), { weekday: 'long', day: 'numeric', month: 'long' })}</div></div>
       <button className="iconbtn" onClick={() => nav('/settings')} aria-label={t('Settings')}><Icon name="gear" /></button>
     </div>
+
+    {showWelcome && <div className="card">
+      <div className="row between" style={{ alignItems: 'flex-start', gap: 10 }}>
+        <div style={{ minWidth: 0 }}>
+          <div className="small" style={{ fontWeight: 600, marginBottom: 4 }}>{isAcademia(brand) ? t('Message from {0}', brand.name) : t('Message from {0}', brand.owner || brand.name)}</div>
+          <div className="small muted brand-welcome">{brand.welcome}</div>
+        </div>
+        <button className="iconbtn" style={{ width: 30, height: 30, fontSize: 14, flex: 'none' }} onClick={closeWelcome} aria-label={t('Close')}><Icon name="xmark" /></button>
+      </div>
+    </div>}
 
     <div className="card">
       <div className="row between" style={{ marginBottom: 8 }}>

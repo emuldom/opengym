@@ -5,12 +5,13 @@ import { localTZ } from '../lib/format.js'
 import { registerCustom } from '../lib/exercises.js'
 import { DEMO, DEMO_SEEDED } from '../lib/demo.js'
 import { mergeAssigned, detachOthers } from '../lib/trainer.js'
+import { applyBrand } from '../lib/brand.js'
 import { MOBILE, nativeLoad, nativeSave, syncReminder } from '../lib/mobile.js'
 
 const KEY = 'gym_state_v1'
 export const DEF = {
   unit: 'kg', restSec: 90, sound: true, keepAwake: true, lang: detectLang(),
-  theme: 'dark', accent: 'lime', body: 'male', targetW: null,
+  theme: 'dark', accent: null, body: 'male', targetW: null,
   bodyweight: [], routines: [], week: {}, dayPlan: {},
   exWeights: {}, workouts: [], active: null, customEx: [], gifSize: 'full',
   // effort: which per-set effort scale is logged — 'none' | 'rir' | 'rpe'. null, not 'none', so
@@ -24,6 +25,15 @@ export const DEF = {
   coach: null
 }
 const clone = o => JSON.parse(JSON.stringify(o))
+
+// Marca do dono guardada no aparelho: a tela abre já com o nome/logo certos, sem piscar "openGym".
+const BRAND_KEY = 'gym_brand'
+const cachedConfig = () => { try { const b = JSON.parse(localStorage.getItem(BRAND_KEY)); return b ? { brand: b } : null } catch { return null } }
+function rememberBrand(b) {
+  if (!b) return
+  try { localStorage.setItem(BRAND_KEY, JSON.stringify(b)) } catch {}
+  applyBrand(b)
+}
 
 function loadState() {
   try {
@@ -92,7 +102,9 @@ export const useStore = create((set, get) => {
     // Instance capabilities from GET /api/config. `config.coach` is present only when the
     // owner has both enabled the Coach and connected a provider — every Coach entry point in
     // the app hangs off it, so an unconfigured instance renders exactly what it always did.
-    config: null,
+    config: (() => { const c = cachedConfig(); if (c) applyBrand(c.brand); return c })(),
+    // Depois que o admin salva os dados do negócio.
+    setBrand(b) { rememberBrand(b); set({ config: { ...(get().config || {}), brand: b } }) },
 
     // Mutate a draft of S via producer fn, then persist + schedule sync.
     update(mut, push = true) {
@@ -196,7 +208,7 @@ export const useStore = create((set, get) => {
         return
       }
       // Instance capabilities are public and needed whether or not anyone is signed in.
-      try { set({ config: await api('/api/config') }) } catch (e) { /* offline — assume nothing extra */ }
+      try { const c = await api('/api/config'); rememberBrand(c.brand); set({ config: c }) } catch (e) { /* offline — fica com a marca guardada */ }
       try {
         const me = await api('/api/me')
         get().setUser(me.user)

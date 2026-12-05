@@ -15,12 +15,15 @@ import { coachRoutes } from './coach/routes.js';
 import { startCadence } from './coach/cadence.js';
 import { trainerRoutes } from './trainer/routes.js';
 import { inviteState, INVITE_ERRORS, findInvite, applyInvite, isAdminUser, isTrainer, roleOf } from './trainer/model.js';
+import { loadBrand, cleanBrand, pngFromDataUrl, appName, manifest } from './brand.js';
 
 const PORT = +(process.env.PORT || 3000);
 const DATA = process.env.DATA_DIR || '/data';
 const RP_ID = process.env.RP_ID || 'localhost';
 const ORIGIN = process.env.ORIGIN || 'http://localhost:8080';
-const RP_NAME = process.env.RP_NAME || 'openGym';
+// Nome mostrado pelo celular ao salvar a passkey: o nome do app do dono (dados do negócio),
+// ou RP_NAME, ou openGym.
+const rpName = () => (db.brand?.name ? db.brand.name : process.env.RP_NAME || 'openGym');
 // Admin dashboard (issue): admins are matched by uid; INVITE_ONLY gates new signups behind a
 // code the admin generates. Both default off so a fresh self-hosted instance stays open.
 // ADMIN_UIDS é lido por isAdminUser() em trainer/model.js (fonte única da regra de admin).
@@ -51,10 +54,12 @@ let db = { users: [], creds: [], subs: [], invites: [] };
 try { db = JSON.parse(fs.readFileSync(dbFile, 'utf8')); } catch {}
 db.subs = db.subs || [];
 db.invites = db.invites || [];
+db.brand = loadBrand(db.brand);
 const publicUser = u => ({ id: u.id, name: u.name, admin: isAdmin(u), role: u.role || null, profile: roleOf(u), trainer: isTrainer(u),
   trainerName: u.trainerId ? (db.users.find(x => x.id === u.trainerId)?.name || null) : null });
 const isAdmin = isAdminUser;
 function saveDb() { atomicWrite(dbFile, JSON.stringify(db, null, 2)); }
+function atomicWriteBuf(file, buf) { const tmp = file + '.tmp'; fs.writeFileSync(tmp, buf); fs.renameSync(tmp, file); }
 function atomicWrite(file, content) {
   const tmp = file + '.tmp';
   fs.writeFileSync(tmp, content);
@@ -103,7 +108,7 @@ function scheduleRestTimer(userId, sec) {
   if (t) clearTimeout(t);
   restTimers.set(userId, setTimeout(() => {
     restTimers.delete(userId);
-    sendPush(userId, { title: 'Rest over 💪', body: 'Time for your next set.', tag: 'rest-timer' });
+    sendPush(userId, { title: 'Descanso acabou 💪', body: 'Hora da próxima série.', tag: 'rest-timer' });
   }, sec * 1000));
 }
 function cancelRestTimer(userId) {
@@ -151,8 +156,8 @@ setInterval(() => {
     user.lastReminder = now.date;
     saveDb();
     sendPush(user.id, {
-      title: routine ? `${routine.emoji || '🏋️'} ${routine.name} today` : 'Workout planned today',
-      body: "It's on your plan — let's go 💪",
+      title: routine ? `${routine.emoji || '🏋️'} ${routine.name} hoje` : 'Treino marcado para hoje',
+      body: 'Está no seu plano — bora treinar 💪',
       tag: 'day-reminder'
     });
   }
@@ -277,7 +282,7 @@ const routes = {
   // the app it was before the feature existed.
   'GET /api/config': async (req, res) => {
     const coach = coachConfig.publicConfig();
-    json(res, 200, { invite_only: INVITE_ONLY, ...(coach ? { coach } : {}) });
+    json(res, 200, { invite_only: INVITE_ONLY, brand: db.brand, ...(coach ? { coach } : {}) });
   },
 
   'GET /api/me': async (req, res) => {
@@ -299,7 +304,7 @@ const routes = {
     } else if (INVITE_ONLY) return json(res, 403, { error: 'a valid invite code is required' });
     const uid = crypto.randomBytes(12).toString('base64url');
     const options = await generateRegistrationOptions({
-      rpName: RP_NAME, rpID: RP_ID,
+      rpName: rpName(), rpID: RP_ID,
       userID: Buffer.from(uid), userName: name, userDisplayName: name,
       attestationType: 'none',
       authenticatorSelection: { residentKey: 'required', userVerification: 'preferred' },
@@ -443,7 +448,7 @@ const routes = {
   'POST /api/push/test': async (req, res) => {
     const user = readSession(req);
     if (!user) return json(res, 401, { error: 'not signed in' });
-    await sendPush(user.id, { title: 'openGym', body: 'Test notification ✅ — this is what alerts look like.', tag: 'test' });
+    await sendPush(user.id, { title: appName(db.brand), body: 'Notificação de teste ✅ — os avisos vão aparecer assim.', tag: 'test' });
     json(res, 200, { ok: true });
   },
 
@@ -568,6 +573,45 @@ const routes = {
     json(res, 200, { ok: true });
   },
 
+  /* ---------- dados do negócio (marca do dono do app) ---------- */
+  // Público: a tela de entrada, o convite e o ícone do celular precisam disto antes do login.
+  'GET /api/brand': async (req, res) => json(res, 200, { brand: db.brand }),
+
+  'GET /api/brand/icon': async (req, res) => {
+    const size = new URL(req.url, 'http://x').searchParams.get('size') === '180' ? 180 : 512;
+    let buf = null;
+    if (db.brand.logoV) { try { buf = fs.readFileSync(path.join(DATA, `brand-icon-${size}.png`)); } catch {} }
+    if (!buf) { res.writeHead(302, { Location: `/icon-${size}.png`, 'Cache-Control': 'no-store' }); return res.end(); }
+    res.writeHead(200, { 'Content-Type': 'image/png', 'Cache-Control': 'public, max-age=31536000, immutable', 'X-Content-Type-Options': 'nosniff' });
+    res.end(buf);
+  },
+
+  'GET /api/manifest.webmanifest': async (req, res) => {
+    res.writeHead(200, { 'Content-Type': 'application/manifest+json', 'Cache-Control': 'no-cache' });
+    res.end(JSON.stringify(manifest(db.brand)));
+  },
+
+  // Só o admin (o dono) muda. `logo` = { icon512, icon180 } em PNG (o app já manda recortado e
+  // reduzido); `removeLogo` volta ao ícone padrão.
+  'PUT /api/admin/brand': async (req, res) => {
+    if (!requireAdmin(req, res)) return;
+    const body = await readBody(req);
+    const r = cleanBrand(body, db.brand);
+    if (r.error) return json(res, 400, { error: r.error });
+    const brand = r.brand;
+    if (body.removeLogo) brand.logoV = 0;
+    else if (body.logo) {
+      const b512 = pngFromDataUrl(body.logo.icon512), b180 = pngFromDataUrl(body.logo.icon180);
+      if (!b512 || !b180) return json(res, 400, { error: 'invalid logo image' });
+      atomicWriteBuf(path.join(DATA, 'brand-icon-512.png'), b512);
+      atomicWriteBuf(path.join(DATA, 'brand-icon-180.png'), b180);
+      brand.logoV = Date.now();
+    }
+    db.brand = brand;
+    saveDb();
+    json(res, 200, { brand });
+  },
+
   /* ---------- AI Coach ---------- */
   // Routes live in coach/routes.js and are handed the helpers above rather than importing
   // them: they are closures over db and SECRET, and passing them in keeps that module free of
@@ -586,8 +630,8 @@ coachJobs.setProposalHook((uid, pending) => {
   const n = (pending?.changes || []).length;
   if (!n) return;
   sendPush(uid, {
-    title: 'Your Coach has been reading',
-    body: n === 1 ? '1 suggestion after this week' : `${n} suggestions after this week`,
+    title: 'Seu Coach leu sua semana',
+    body: n === 1 ? '1 sugestão depois desta semana' : `${n} sugestões depois desta semana`,
     tag: 'coach-proposal', url: '#/coach'
   });
 });
