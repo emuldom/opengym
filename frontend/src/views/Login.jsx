@@ -64,7 +64,7 @@ export default function Login() {
     {brand?.logoV ? <div className="brand-logo-login"><img src={iconUrl(brand, 512)} alt="" /></div>
       : <div style={{ fontSize: 54, display: 'flex', justifyContent: 'center', color: 'var(--acc)' }}><Icon name="dumbbell" /></div>}
     <h1 style={{ fontSize: 34, fontWeight: 700, letterSpacing: '-.028em', margin: '10px 0 4px', overflowWrap: 'anywhere' }}>{DEMO ? 'openGym' : appNameOf(brand)}</h1>
-    {!DEMO && brand?.owner && <div className="dim small" style={{ marginBottom: 4 }}>{isAcademia(brand) ? brand.owner : [brand.owner, brand.cref && 'CREF ' + brand.cref].filter(Boolean).join(' · ')}</div>}
+    {!DEMO && brand?.owner && <div className="dim small" style={{ marginBottom: 4 }}>{[brand.owner, brand.cref && 'CREF ' + brand.cref].filter(Boolean).join(' · ')}</div>}
   </>
   const wrap = { display: 'flex', flexDirection: 'column', justifyContent: 'center', minHeight: 'calc(78vh / var(--tz,1))', textAlign: 'center' }
 
@@ -86,7 +86,7 @@ export default function Login() {
   return (
     <div className="narrow" style={wrap}>
       {head}
-      <div className="muted" style={{ marginBottom: 34 }}>{brand?.tagline || t('Your workouts. Your weights. Your profile.')}</div>
+      <div className="muted" style={{ marginBottom: 34 }}>{brand?.tagline || (isAcademia(brand) ? t('Your workout, from the gym to your phone.') : t('Your workouts. Your weights. Your profile.'))}</div>
       {webauthnOK() ? <>
         <Button variant="primary" icon="person" onClick={signIn}>{t('Sign in with passkey')}</Button>
         <div style={{ height: 10 }} />

@@ -8,10 +8,11 @@ import { useUI } from '../store/useUI.js'
 import { api } from '../lib/api.js'
 import { t } from '../lib/i18n.js'
 import { ACCENTS } from '../lib/format.js'
-import { iconUrl, logoToIcons, appNameOf } from '../lib/brand.js'
+import { iconUrl, logoToIcons, appNameOf, fmtPhone } from '../lib/brand.js'
 import Icon from '../components/Icon.jsx'
 import { Section, Row, Segmented, Switch, Button, TextField, TextArea } from '../components/ui.jsx'
 
+const forForm = x => ({ ...x, whatsapp: x.whatsapp ? fmtPhone(x.whatsapp) : '', instagram: x.instagram ? '@' + x.instagram : '' })
 const EMPTY = { mode: 'personal', name: '', owner: '', tagline: '', cref: '', whatsapp: '', email: '', instagram: '', site: '', address: '', city: '', hours: '', welcome: '', accent: 'lime', allowGuest: false, logoV: 0 }
 
 function Field({ label, hint, children }) {
@@ -27,7 +28,7 @@ export default function BrandEdit() {
   const toast = useUI(s => s.toast)
   const saved = useStore(s => s.config?.brand)
   const setBrand = useStore(s => s.setBrand)
-  const [b, setB] = useState(() => ({ ...EMPTY, ...(saved || {}) }))
+  const [b, setB] = useState(() => forForm({ ...EMPTY, ...(saved || {}) }))
   const [logo, setLogo] = useState(null)          // { icon512, icon180 } novo, ainda não salvo
   const [removeLogo, setRemoveLogo] = useState(false)
   const [busy, setBusy] = useState(false)
@@ -46,7 +47,7 @@ export default function BrandEdit() {
     try {
       const body = { ...b, ...(logo ? { logo } : {}), ...(removeLogo ? { removeLogo: true } : {}) }
       const r = await api('/api/admin/brand', { method: 'PUT', body: JSON.stringify(body) })
-      setBrand(r.brand); setB({ ...EMPTY, ...r.brand }); setLogo(null); setRemoveLogo(false)
+      setBrand(r.brand); setB(forForm({ ...EMPTY, ...r.brand })); setLogo(null); setRemoveLogo(false)
       toast(t('Business details saved'))
     } catch (e) { toast(e.message) } finally { setBusy(false) }
   }
@@ -63,7 +64,7 @@ export default function BrandEdit() {
     <Section title={t('App type')} footer={academia
       ? t('Gym: the people who build workouts are called “teacher”. The invite and the screens speak in the gym’s name.')
       : t('Personal trainer: the app is yours. The invite and the screens speak in your name.')}>
-      <div className="lrow" style={{ paddingTop: 12, paddingBottom: 12 }}>
+      <div className="lrow brand-mode" style={{ paddingTop: 12, paddingBottom: 12 }}>
         <Segmented options={[{ value: 'personal', label: t('Personal trainer') }, { value: 'academia', label: t('Gym') }]}
           value={b.mode} onChange={v => set('mode', v)} />
       </div>

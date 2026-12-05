@@ -451,6 +451,7 @@ h4.sec{
   justify-content:center;gap:5px;min-height:30px;transition:opacity var(--fast);
 }
 .seg button .icn{font-size:16px}
+.brand-mode .seg button{white-space:nowrap;padding:6px 14px}
 .seg button:not(.on){color:var(--label-2);font-weight:400}
 .seg button:active{opacity:.5}
 /* sitting in a list row: shrink to content instead of filling the row */
