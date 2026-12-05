@@ -24,7 +24,7 @@ export default function Join() {
       toast(t('You are now linked to your trainer')); nav('/plan', { replace: true })
     } catch (e) { toast(e.message) }
   }
-  return <div className="narrow" style={{ textAlign: 'center', paddingTop: '20vh' }}>
+  return <div className="narrow" style={{ textAlign: 'center', paddingTop: 'calc(20vh / var(--tz,1))' }}>
     {!info ? <div className="muted">{t('Loading…')}</div> : info.valid
       ? <>
         <h2>{info.kind === 'trainer' ? t('Trainer invite') : t('Invite from {0}', info.trainerName || '')}</h2>

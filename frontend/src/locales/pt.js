@@ -914,4 +914,10 @@ export default {
   "too many active plans — archive some first": "Você tem fichas ativas demais — arquive algumas antes",
   "too many students on this plan": "Alunos demais nesta ficha",
   "a student has too many plans": "Um dos alunos já tem fichas demais",
+  "Text size": "Tamanho do texto",
+  "Default": "Padrão",
+  "Large": "Grande",
+  "Extra large": "Muito grande",
+  "Maximum": "Máximo",
+  "Applies to the whole app. Saved on this device only.": "Vale para o app todo. Fica salvo só neste dispositivo.",
 }

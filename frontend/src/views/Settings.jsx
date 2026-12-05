@@ -8,6 +8,7 @@ import { webauthnOK, passkeyLogin, passkeyRegister, IS_ANDROID, api } from '../l
 import { pushSupported, enablePush, disablePush, sendTestPush } from '../lib/push.js'
 import { wakeLockSupported } from '../lib/wakelock.js'
 import { t, LANGS, INSTR_LANGS } from '../lib/i18n.js'
+import { TEXT_LEVELS, useTextLevel, setLevel } from '../lib/textsize.js'
 import { DEMO, REPO } from '../lib/demo.js'
 import { MOBILE, shareExport, syncReminder } from '../lib/mobile.js'
 import { loadStarterPlan, confirmSheet, importFromApp } from '../sheets.jsx'
@@ -169,6 +170,8 @@ export default function Settings() {
           onChange={v => update(s => { s.theme = v })}
         />
       </Row>
+      {/* Por dispositivo (localStorage), não vai no perfil sincronizado: cada tela tem a sua necessidade. */}
+      <TextSizeRow />
       {/* Purely how the muscle map is drawn — nothing else in the app reads this. */}
       <Row icon="figureStrength" iconTint="var(--teal)" title={t('Body diagram')}>
         <Segmented
@@ -259,6 +262,15 @@ function effortHelpSheet() {
 function NotificationsCard({ S, update, toast }) {
   if (MOBILE) return <MobileReminderCard S={S} update={update} toast={toast} />
   return <PushCard S={S} update={update} toast={toast} />
+}
+
+function TextSizeRow() {
+  const level = useTextLevel()
+  return <div className="lrow" style={{ flexDirection: 'column', alignItems: 'stretch', gap: 10, paddingTop: 13, paddingBottom: 14 }}>
+    <span className="lrow-t">{t('Text size')}</span>
+    <Segmented options={TEXT_LEVELS.map(l => ({ value: String(l.id), label: l.pct + '%' }))} value={String(level)} onChange={v => setLevel(+v)} />
+    <span className="small muted" aria-live="polite">{t(TEXT_LEVELS[level].label)} · {t('Applies to the whole app. Saved on this device only.')}</span>
+  </div>
 }
 
 function InviteCodeSheet({ close, onGo }) {

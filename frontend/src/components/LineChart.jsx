@@ -1,6 +1,7 @@
 import { useLayoutEffect, useRef, useState } from 'react'
 import { fmtNum, fmtDate, MONTHS, isoOf } from '../lib/format.js'
 import { t } from '../lib/i18n.js'
+import { useTextScale } from '../lib/textsize.js'
 
 const W = 340   // viewBox width; the svg stretches to its container, height comes from `h`
 
@@ -13,6 +14,7 @@ const W = 340   // viewBox width; the svg stretches to its container, height com
 //   invert flips the y axis, for a scale that counts down as it gets harder (RIR). Without it
 //   a curve of reps-in-reserve reads upside down, with the hardest sets at the floor.
 export default function LineChart({ points, h = 150, unit = '', color = 'var(--acc)', axes = true, goal = null, invert = false }) {
+  const z = useTextScale()   // o zoom do app não muda o tamanho de texto dentro do viewBox: escala aqui
   const svgRef = useRef(null)
   const wrapRef = useRef(null)
   const tipRef = useRef(null)
@@ -39,7 +41,8 @@ export default function LineChart({ points, h = 150, unit = '', color = 'var(--a
 
   if (!points || points.length === 0) return <div className="empty small">{t('No data yet')}</div>
   const H = h
-  const P = { l: axes ? 34 : 8, r: 12, t: 10, b: axes ? 22 : 8 }
+  const P = { l: axes ? 34 * z : 8, r: 12, t: 10, b: axes ? 22 * z : 8 }
+  const FS = 9.5 * z
   const single = points.length === 1
   const pts = single ? [points[0], points[0]] : points
   const ys = pts.map(p => p.y)
@@ -64,7 +67,7 @@ export default function LineChart({ points, h = 150, unit = '', color = 'var(--a
       const y = Y(v)
       gridlines.push(<g key={'y' + v}>
         <line x1={P.l} y1={y} x2={W - P.r} y2={y} stroke="var(--sep-op)" strokeWidth="1" strokeDasharray="2 4" />
-        <text x={P.l - 5} y={y + 3.5} textAnchor="end" fontSize="9.5" fill="var(--label-2)">{fmtNum(v)}</text>
+        <text x={P.l - 5} y={y + 3.5 * z} textAnchor="end" fontSize={FS} fill="var(--label-2)">{fmtNum(v)}</text>
       </g>)
     }
     const d0 = new Date(t0), d1 = new Date(t1)
@@ -83,7 +86,7 @@ export default function LineChart({ points, h = 150, unit = '', color = 'var(--a
       const x = X(tk.t)
       gridlines.push(<g key={'x' + i}>
         <line x1={x} y1={P.t} x2={x} y2={H - P.b} stroke="var(--sep-op)" strokeWidth="1" strokeDasharray="2 4" />
-        <text x={x} y={H - 7} textAnchor={tk.anchor || 'middle'} fontSize="9.5" fill="var(--label-2)">{tk.txt}</text>
+        <text x={x} y={H - 7 * z} textAnchor={tk.anchor || 'middle'} fontSize={FS} fill="var(--label-2)">{tk.txt}</text>
       </g>)
     })
   }
@@ -118,7 +121,7 @@ export default function LineChart({ points, h = 150, unit = '', color = 'var(--a
         {gridlines}
         {goal != null && isFinite(goal) && <>
           <line x1={P.l} y1={Y(goal)} x2={W - P.r} y2={Y(goal)} stroke="var(--yellow)" strokeWidth="1.6" strokeDasharray="7 4" />
-          <text x={W - P.r - 2} y={Y(goal) - 5} textAnchor="end" fontSize="9.5" fontWeight="700" fill="var(--yellow)">{fmtNum(goal)}</text>
+          <text x={W - P.r - 2} y={Y(goal) - 5} textAnchor="end" fontSize={FS} fontWeight="700" fill="var(--yellow)">{fmtNum(goal)}</text>
         </>}
         <polygon points={`${P.l},${H - P.b} ${poly} ${X(last.t).toFixed(1)},${H - P.b}`} fill={`url(#${gid})`} />
         <polyline points={poly} fill="none" stroke={color} strokeWidth="2.5" strokeLinejoin="round" strokeLinecap="round" />

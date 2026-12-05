@@ -2,7 +2,10 @@ import { StrictMode } from 'react'
 import { createRoot } from 'react-dom/client'
 import App from './App.jsx'
 import { MOBILE } from './lib/mobile.js'
+import { applyLevel, getLevel } from './lib/textsize.js'
 import './index.css'
+
+applyLevel(getLevel())
 
 createRoot(document.getElementById('root')).render(
   <StrictMode><App /></StrictMode>
