@@ -59,3 +59,18 @@ describe('rotinas desvinculadas', () => {
     expect(S.routines[0].trainer.detached).toBe(true)
   })
 })
+
+describe('três perfis: Admin, Personal e Aluno', () => {
+  it('admin sem role vale como personal; aluno e sem papel não', async () => {
+    const { isTrainer, isStudent, profileOf } = await import('./trainer.js')
+    expect(isTrainer({ admin: true, role: null })).toBe(true)
+    expect(isTrainer({ role: 'trainer' })).toBe(true)
+    expect(isTrainer({ trainer: true })).toBe(true)
+    expect(isTrainer({ role: 'student' })).toBe(false)
+    expect(isTrainer({ role: null })).toBe(false)
+    expect(isTrainer(null)).toBe(false)
+    expect(isStudent({ role: 'student' })).toBe(true)
+    expect(isStudent({ role: 'student', admin: true })).toBe(false)
+    expect([{ admin: true }, { role: 'trainer' }, { role: 'student' }, { role: null }].map(profileOf)).toEqual(['admin', 'trainer', 'student', null])
+  })
+})

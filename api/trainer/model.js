@@ -20,8 +20,19 @@ export const ROLES = ['trainer', 'student'];
 export const INVITE_DEFAULT_DAYS = 7;
 export const INVITE_MAX_DAYS = 30;
 
-export const isTrainer = u => !!u && u.role === 'trainer';
-export const isStudent = u => !!u && u.role === 'student';
+/* Três perfis, todos também alunos de si mesmos (registram os próprios treinos):
+     admin    = sempre personal ou dono de academia. Vem de ADMIN_UIDS (ou user.admin), nunca do role.
+     personal = role 'trainer'. Nem todo personal é admin.
+     aluno    = role 'student'.
+   O admin vale como personal por DERIVAÇÃO (nada é gravado em user.role): tirar o uid de
+   ADMIN_UIDS tira também o painel, a não ser que a conta tenha role 'trainer' próprio.
+   ADMIN_UIDS é lido a cada chamada para esta função ser a única fonte da regra. */
+const adminUids = () => (process.env.ADMIN_UIDS || '').split(',').map(s => s.trim()).filter(Boolean);
+export const isAdminUser = u => !!u && (u.admin === true || adminUids().includes(u.id));
+export const isTrainer = u => !!u && (u.role === 'trainer' || isAdminUser(u));
+export const isStudent = u => !!u && u.role === 'student' && !isAdminUser(u);
+/** Papel mostrado ao usuário: 'admin' | 'trainer' | 'student' | null (sem papel = uso individual). */
+export const roleOf = u => (isAdminUser(u) ? 'admin' : u?.role === 'trainer' ? 'trainer' : isStudent(u) ? 'student' : null);
 
 /** Estado de um convite: 'ok' | 'unknown' | 'revoked' | 'used' | 'expired'. */
 export function inviteState(inv, now = Date.now()) {
@@ -77,12 +88,13 @@ export const LIMITS = { plans: 200, openInvites: 500, assignmentsPerPlan: 200, a
 
 export function accountCanRedeem(user, inv) {
   if (inv.kind === 'student') {
+    if (isAdminUser(user)) return 'an admin account cannot become a student';
     if (isTrainer(user)) return 'a trainer account cannot become a student';
     if (user.trainerId) return 'you already have a trainer — leave them first';
     if (inv.trainerId === user.id) return 'you cannot invite yourself';
   } else if (inv.kind === 'trainer') {
     if (isStudent(user)) return 'a student account cannot become a trainer';
-    if (isTrainer(user)) return 'you are already a trainer';
+    if (isTrainer(user)) return 'you are already a trainer'; // inclui o admin, que já vale como personal
   } else return 'this code is for new accounts only';
   return null;
 }

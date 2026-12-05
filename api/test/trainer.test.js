@@ -25,7 +25,8 @@ const db = {
     U('s3', { role: 'student', trainerId: 't2' }),
     U('solo'), U('solo2'), U('solo3'), U('adm'),
     U('sx', { role: 'student', trainerId: 't1' }), U('sy', { role: 'student', trainerId: 't1' }),
-    U('t3', { role: 'trainer' }), U('s5', { role: 'student', trainerId: 't3' })
+    U('t3', { role: 'trainer' }), U('s5', { role: 'student', trainerId: 't3' }),
+    U('solo4'), U('sadm', { role: 'student', trainerId: 'adm' }), U('adm2', { role: 'trainer' })
   ],
   plans: Array.from({ length: 200 }, (_, i) => ({ id: 'p' + i, trainerId: 't3', name: 'P' + i, note: '', days: [], archived: false, version: 1, created: '2026-12-01T00:00:00Z', updated: '2026-12-01T00:00:00Z' })),
   assignments: Array.from({ length: 50 }, (_, i) => ({ id: 'a' + i, planId: 'p' + (i + 1), trainerId: 't3', studentId: 's5', assignedAt: '2026-12-01T00:00:00Z' })),
@@ -280,4 +281,45 @@ test('consentAt no aceite do convite e consentRevokedAt ao sair', async () => {
   assert.ok(Date.parse(rd().consentAt) > 0);
   assert.equal((await call('POST', '/api/student/leave', 'solo3')).status, 200);
   assert.ok(Date.parse(rd().consentRevokedAt) > 0);
+});
+
+/* ---- três perfis: Admin (sempre personal/dono), Personal, Aluno ---- */
+test('admin SEM role acessa as rotas de personal, convida aluno e vê os próprios alunos', async () => {
+  const me = (await call('GET', '/api/me', 'adm')).body.user;
+  assert.equal(me.admin, true); assert.equal(me.role, null); assert.equal(me.trainer, true); assert.equal(me.profile, 'admin');
+  for (const u of ['/api/trainer/students', '/api/trainer/plans', '/api/trainer/invites'])
+    assert.equal((await call('GET', u, 'adm')).status, 200, u);
+  const inv = await call('POST', '/api/trainer/invites/new', 'adm', {});
+  assert.equal(inv.status, 200); assert.equal((await call('GET', '/api/invite/check?code=' + inv.body.invite.code)).body.kind, 'student');
+  // 'solo3' resgata o convite do admin e passa a ser aluno dele; o admin enxerga só os dele
+  assert.equal((await call('POST', '/api/invite/accept', 'solo3', { code: inv.body.invite.code })).status, 200);
+  const ids = (await call('GET', '/api/trainer/students', 'adm')).body.students.map(s => s.id).sort();
+  assert.deepEqual(ids, ['sadm', 'solo3']);
+  assert.equal((await call('GET', '/api/trainer/student?id=s1', 'adm')).status, 404); // aluno de outro personal
+  // ficha + atribuição também valem para o admin
+  const plan = await call('POST', '/api/trainer/plans/save', 'adm', PLAN);
+  assert.equal(plan.status, 200);
+  assert.equal((await call('POST', '/api/trainer/plans/assign', 'adm', { id: plan.body.plan.id, studentIds: ['sadm'] })).status, 200);
+  // o admin continua sem role gravado no banco
+  assert.equal(JSON.parse(fs.readFileSync(path.join(dir, 'db.json'), 'utf8')).users.find(u => u.id === 'adm').role, undefined);
+});
+
+test('admin não resgata convite de aluno (mensagem em inglês no servidor, traduzida no app)', async () => {
+  const code = (await call('POST', '/api/trainer/invites/new', 't1', {})).body.invite.code;
+  const r = await call('POST', '/api/invite/accept', 'adm', { code });
+  assert.equal(r.status, 400); assert.equal(r.body.error, 'an admin account cannot become a student');
+});
+
+test('personal comum não acessa as rotas de admin; aluno não acessa as de personal nem de admin', async () => {
+  const me = (await call('GET', '/api/me', 't1')).body.user;
+  assert.equal(me.admin, false); assert.equal(me.trainer, true); assert.equal(me.profile, 'trainer');
+  for (const [m, u] of [['GET', '/api/admin/users'], ['POST', '/api/admin/invites/new'], ['POST', '/api/admin/invites/revoke']]) {
+    assert.equal((await call(m, u, 't1', {})).status, 403, 'personal ' + u);
+    assert.equal((await call(m, u, 'sadm', {})).status, 403, 'aluno ' + u);
+    assert.equal((await call(m, u, 'adm', {})).status !== 403, true, 'admin ' + u);
+  }
+  const st = (await call('GET', '/api/me', 'sadm')).body.user;
+  assert.equal(st.trainer, false); assert.equal(st.profile, 'student');
+  for (const u of ['/api/trainer/students', '/api/trainer/plans', '/api/trainer/invites']) assert.equal((await call('GET', u, 'sadm')).status, 403, u);
+  assert.equal((await call('GET', '/api/me', 'solo4')).body.user.profile, null);
 });

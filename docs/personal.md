@@ -1,6 +1,20 @@
 # Modo personal trainer (Fase 2)
 
-Papéis: `trainer` (personal) e `student` (aluno). Conta sem papel segue como uso individual.
+## Os 3 perfis
+
+| Perfil | Como é definido | O que tem |
+| --- | --- | --- |
+| **Admin** | uid em `ADMIN_UIDS` (ou `user.admin`) | Tudo do personal **mais** o painel de admin. Todo admin é personal ou dono de academia. |
+| **Personal** | `user.role = 'trainer'` (convite de personal) | Painel do personal: alunos, convites, fichas, acompanhamento. Nem todo personal é admin. |
+| **Aluno** | `user.role = 'student'` (convite de um personal) | Vê as fichas "Do seu personal" e treina pelo registro normal. |
+
+- **Todos são alunos:** os três perfis têm rotinas próprias, treino, estatísticas e histórico. O modo personal só *acrescenta* telas.
+- **Admin vale como personal por derivação, sem gravar role no banco:** `isTrainer(u)` em `api/trainer/model.js` é `role === 'trainer' || isAdminUser(u)`. Tirar o uid de `ADMIN_UIDS` tira também o painel, salvo se a conta tiver `role: 'trainer'` próprio. `requireTrainer`, `canManage`, as rotas `/api/trainer/*` e `/api/me` usam essa função única.
+- **`/api/me`** devolve `role` (o gravado), `trainer` (pode usar o painel) e `profile` (`admin` | `trainer` | `student` | `null`, o que a tela mostra).
+- **Limites por personal:** o admin usa os mesmos `LIMITS` do personal (não há limite de alunos por personal; os tetos são de fichas, convites abertos e atribuições). Mesmo teto evita um caminho especial e protege o `db.json` de abuso, inclusive da própria conta admin.
+- **Convite:** uma conta admin não resgata convite de aluno (`an admin account cannot become a student` → "Uma conta de admin não pode virar aluno"), como o personal.
+- **Configurações** mostra "Seu papel": Admin, Personal ou Aluno; sem papel não mostra nada.
+- Conta sem papel e sem admin segue como uso individual.
 
 ## Como testar localmente
 1. `cd api && npm ci && INVITE_ONLY=1 ADMIN_UIDS=<seu-uid> DATA_DIR=/tmp/og PORT=3000 RP_ID=localhost ORIGIN=http://localhost:8080 node server.js`

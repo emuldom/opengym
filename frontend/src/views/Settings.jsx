@@ -10,6 +10,7 @@ import { wakeLockSupported } from '../lib/wakelock.js'
 import { t, LANGS, INSTR_LANGS, detectLang } from '../lib/i18n.js'
 import { TEXT_LEVELS, useTextLevel, setLevel } from '../lib/textsize.js'
 import { DEMO, REPO } from '../lib/demo.js'
+import { isTrainer, isStudent, profileOf } from '../lib/trainer.js'
 import { MOBILE, shareExport, syncReminder } from '../lib/mobile.js'
 import { loadStarterPlan, confirmSheet, importFromApp } from '../sheets.jsx'
 import { coachAvailable, hasConsent } from '../lib/coach.js'
@@ -90,10 +91,11 @@ export default function Settings() {
           onClick={() => window.open(REPO, '_blank', 'noopener')} />
       </> : user ? <>
         <Row icon="personCircle" iconTint="var(--grey)" title={user.name} subtitle={t('Signed in with passkey — data syncs to this profile.')} />
-        {user.role === 'trainer' && <Row icon="clipboard" iconTint="var(--acc)" title={t('Trainer panel')} subtitle={t('Students, plans and progress')} accessory="chevron" onClick={() => nav('/trainer')} />}
-        {user.role === 'student' && <Row icon="person" iconTint="var(--acc)" title={t('Trainer: {0}', user.trainerName || '')} subtitle={t('Leave your trainer')} accessory="chevron"
+        {profileOf(user) && <Row icon="shield" iconTint="var(--grey)" title={t('Your role')} subtitle={{ admin: 'Admin', trainer: t('Trainer'), student: t('Student') }[profileOf(user)]} />}
+        {isTrainer(user) && <Row icon="clipboard" iconTint="var(--acc)" title={t('Trainer panel')} subtitle={t('Students, plans and progress')} accessory="chevron" onClick={() => nav('/trainer')} />}
+        {isStudent(user) && <Row icon="person" iconTint="var(--acc)" title={t('Trainer: {0}', user.trainerName || '')} subtitle={t('Leave your trainer')} accessory="chevron"
           onClick={() => confirmSheet({ title: t('Leave your trainer?'), message: t('You keep your workouts, but plans from your trainer stop being updated.'), confirmText: t('Leave'), danger: true, onConfirm: async () => { try { await api('/api/student/leave', { method: 'POST', body: '{}' }); setUser({ ...user, role: null, trainerName: null }); await useStore.getState().syncAssigned() } catch (e) { toast(e.message) } } })} />}
-        {!user.role && <Row icon="link" iconTint="var(--blue)" title={t('I have an invite code')} accessory="chevron" onClick={() => useUI.getState().openSheet(close => <InviteCodeSheet close={close} onGo={c => { close(); nav('/join/' + c) }} />)} />}
+        {!user.role && !isTrainer(user) && <Row icon="link" iconTint="var(--blue)" title={t('I have an invite code')} accessory="chevron" onClick={() => useUI.getState().openSheet(close => <InviteCodeSheet close={close} onGo={c => { close(); nav('/join/' + c) }} />)} />}
         {user.admin && <Row icon="wrench" iconTint="var(--indigo)" title={t('Admin dashboard')} accessory="chevron" onClick={() => nav('/admin')} />}
         <Row icon="signOut" iconTint="var(--red)" title={t('Sign out')} danger onClick={() => confirmSheet({ title: t('Sign out?'), message: t('Your data is synced to your profile first, then cleared from this device.'), confirmText: t('Sign out'), danger: true, onConfirm: () => { signOut(); nav('/home') } })} />
         <Row icon="shield" iconTint="var(--red)" title={t('Sign out everywhere')} subtitle={t('Ends this profile’s sessions on all your devices.')} danger onClick={signOutEverywhere} />

@@ -14,7 +14,7 @@ import * as coachJobs from './coach/jobs.js';
 import { coachRoutes } from './coach/routes.js';
 import { startCadence } from './coach/cadence.js';
 import { trainerRoutes } from './trainer/routes.js';
-import { inviteState, INVITE_ERRORS, findInvite, applyInvite } from './trainer/model.js';
+import { inviteState, INVITE_ERRORS, findInvite, applyInvite, isAdminUser, isTrainer, roleOf } from './trainer/model.js';
 
 const PORT = +(process.env.PORT || 3000);
 const DATA = process.env.DATA_DIR || '/data';
@@ -23,7 +23,7 @@ const ORIGIN = process.env.ORIGIN || 'http://localhost:8080';
 const RP_NAME = process.env.RP_NAME || 'openGym';
 // Admin dashboard (issue): admins are matched by uid; INVITE_ONLY gates new signups behind a
 // code the admin generates. Both default off so a fresh self-hosted instance stays open.
-const ADMIN_UIDS = (process.env.ADMIN_UIDS || '').split(',').map(s => s.trim()).filter(Boolean);
+// ADMIN_UIDS é lido por isAdminUser() em trainer/model.js (fonte única da regra de admin).
 const INVITE_ONLY = /^(1|true|yes|on)$/i.test(process.env.INVITE_ONLY || '');
 // 90 days keeps someone who trains a few times a week permanently signed in without a stolen
 // cookie staying good for a year. Overridable because a family instance and one on the open
@@ -51,9 +51,9 @@ let db = { users: [], creds: [], subs: [], invites: [] };
 try { db = JSON.parse(fs.readFileSync(dbFile, 'utf8')); } catch {}
 db.subs = db.subs || [];
 db.invites = db.invites || [];
-const publicUser = u => ({ id: u.id, name: u.name, admin: isAdmin(u), role: u.role || null,
+const publicUser = u => ({ id: u.id, name: u.name, admin: isAdmin(u), role: u.role || null, profile: roleOf(u), trainer: isTrainer(u),
   trainerName: u.trainerId ? (db.users.find(x => x.id === u.trainerId)?.name || null) : null });
-const isAdmin = user => !!user && (user.admin === true || ADMIN_UIDS.includes(user.id));
+const isAdmin = isAdminUser;
 function saveDb() { atomicWrite(dbFile, JSON.stringify(db, null, 2)); }
 function atomicWrite(file, content) {
   const tmp = file + '.tmp';

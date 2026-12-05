@@ -3,8 +3,11 @@
 // já sabe executar).
 import { api } from './api.js'
 
-export const isTrainer = u => u?.role === 'trainer'
-export const isStudent = u => u?.role === 'student'
+// Três perfis (todos também são alunos de si mesmos): Admin (sempre personal/dono), Personal e Aluno.
+// O servidor decide e manda `trainer` e `profile` em /api/me; o fallback cobre sessões antigas.
+export const isTrainer = u => !!u && (u.trainer === true || u.role === 'trainer' || u.admin === true)
+export const isStudent = u => u?.role === 'student' && !u?.admin
+export const profileOf = u => u?.profile ?? (u?.admin ? 'admin' : u?.role === 'trainer' ? 'trainer' : u?.role === 'student' ? 'student' : null)
 export const joinLink = code => location.origin + location.pathname + '#/join/' + code
 export const codeFromHash = (hash = location.hash) => (/^#\/join\/([A-Za-z0-9]+)/.exec(hash) || [])[1]?.toUpperCase() || ''
 
