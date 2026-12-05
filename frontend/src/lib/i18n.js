@@ -27,6 +27,17 @@ const namePacks = import.meta.glob('../names/*.js')
 let applyNames = () => {}
 export const onNames = f => { applyNames = f }
 
+// Language of a profile that never chose one: the browser's first supported language, and
+// Brazilian Portuguese when none matches (the product is sold in Brazil). pt-PT is Portuguese too.
+export function detectLang(prefs) {
+  const list = prefs || (typeof navigator !== 'undefined' ? (navigator.languages?.length ? navigator.languages : [navigator.language]) : [])
+  for (const l of list) {
+    const base = String(l || '').toLowerCase().split('-')[0]
+    if (LANGS[base]) return base
+  }
+  return 'pt'
+}
+
 let lang = 'en'
 let dict = {}
 let instr = null            // { exId: [steps] } for the current language, null = English
@@ -43,6 +54,8 @@ export function t(s, ...args) {
   for (let i = 0; i < args.length; i++) v = v.replaceAll('{' + i + '}', args[i])
   return v
 }
+// One / many forms of the same sentence ({0} is the count); a pack may translate each.
+export const plural = (n, one, many) => t(n === 1 ? one : many, n)
 // Instructions for an exercise in the current language (English steps as fallback).
 export const instrFor = ex => (instr && instr[ex.id]) || ex.st || []
 

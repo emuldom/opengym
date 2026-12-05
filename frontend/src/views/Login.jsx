@@ -27,18 +27,21 @@ function RegisterSheet({ close, initialCode = '' }) {
       const u = await passkeyRegister(n, code.trim())
       setUser(u); close()
       if (hasData(useStore.getState().S)) { await pushState(); useUI.getState().toast(t('Profile created — data from this device moved into it')) }
-      else { await pullState(); useUI.getState().toast(t('Welcome, {0}', u.name)) }
+      else { await pullState(); useUI.getState().toast(trainerName ? t('Welcome, {0}! You are now linked to your trainer', u.name) : t('Welcome, {0}', u.name)) }
+      // The invite was just consumed by this very sign-up: leave the #/join link (which would now
+      // read "already used") and land on Home.
+      if (/^#\/join\//.test(location.hash)) location.replace(location.pathname + location.search + '#/home')
     } catch (e) { if (e.name !== 'NotAllowedError' && e.name !== 'AbortError') useUI.getState().toast(e.message || t('Registration failed')) }
   }
   return <>
     <h3>{t('Create your profile')}</h3>
-    <div className="muted small" style={{ marginBottom: 14 }}>{t('Pick a name, then confirm with {0}. The passkey is saved in your device — no password needed.', BIO)}</div>
+    <div className="muted small" style={{ marginBottom: 14 }}>{t('Pick a name, then confirm with {0}. The passkey is saved in your device — no password needed.', t(BIO))}</div>
     <input ref={ref} className="input" placeholder={t('Your name')} maxLength={40} value={name} onChange={e => setName(e.target.value)} />
     {trainerName && <div className="card small" style={{ margin: '10px 0' }}>{t('Invite from {0}', trainerName)}<div className="dim" style={{ marginTop: 4 }}>{t('Your trainer will see your workouts, the weights you lift and how often you train. You can leave at any time.')}</div></div>}
     {(inviteOnly || initialCode) && <>
       <div style={{ height: 10 }} />
       <input className="input" placeholder={t('Invite code')} maxLength={40} value={code}
-        onChange={e => setCode(e.target.value.toUpperCase())} style={{ letterSpacing: '.14em', fontWeight: 600, textAlign: 'center' }} />
+        onChange={e => setCode(e.target.value.toUpperCase())} style={{ letterSpacing: '.05em', fontWeight: 600, textAlign: 'center', paddingLeft: 8, paddingRight: 8, fontSize: 15 }} />
       <div className="dim small" style={{ marginTop: 6 }}>{t('This app is invite-only — enter the code you were given.')}</div>
     </>}
     <div style={{ height: 12 }} />
@@ -87,7 +90,7 @@ export default function Login() {
         <div style={{ height: 10 }} />
       </> : <div className="card small muted" style={{ textAlign: 'left' }}>{t("This browser doesn't support passkeys — you can still use openGym locally on this device.")}</div>}
       <Button variant="ghost" className="dim" onClick={() => setGuest(true)}>{t('Continue without account')}</Button>
-      <div className="dim small" style={{ marginTop: 26, lineHeight: 1.5 }}>{t('Passkeys use {0} — no passwords.', BIO)}<br />{t('Each profile keeps its own plan, workouts & body weight.')}</div>
+      <div className="dim small" style={{ marginTop: 26, lineHeight: 1.5 }}>{t('Passkeys use {0} — no passwords.', t(BIO))}<br />{t('Each profile keeps its own plan, workouts & body weight.')}</div>
     </div>
   )
 }

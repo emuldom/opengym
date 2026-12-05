@@ -6,10 +6,25 @@ export const BIO = IS_APPLE ? 'Face ID / Touch ID' : IS_ANDROID ? 'fingerprint o
 export const VAULT = IS_APPLE ? 'iCloud Keychain' : IS_ANDROID ? 'Google Password Manager' : 'your password manager'
 export const webauthnOK = () => !!(window.PublicKeyCredential && navigator.credentials)
 
+// Server errors are English sentences; most are keys in the locale packs. A few embed a
+// name or a message from a library, so they are matched by shape and translated with the
+// variable part passed through.
+const DYN = [
+  [/^verification failed: ([\s\S]*)$/, 'verification failed: {0}'],
+  [/^workout "([\s\S]*)" has no exercises$/, 'workout "{0}" has no exercises'],
+  [/^workout "([\s\S]*)" has too many exercises$/, 'workout "{0}" has too many exercises'],
+  [/^invalid exercise in workout "([\s\S]*)"$/, 'invalid exercise in workout "{0}"']
+]
+export function serverError(msg, status) {
+  if (!msg) return t('HTTP {0}', status)
+  for (const [re, key] of DYN) { const m = re.exec(msg); if (m) return t(key, m[1]) }
+  return t(msg)
+}
+
 export async function api(path, opts) {
   const r = await fetch(path, Object.assign({ headers: { 'Content-Type': 'application/json' } }, opts))
   const data = await r.json().catch(() => ({}))
-  if (!r.ok) { const e = new Error(data.error ? t(data.error) : ('HTTP ' + r.status)); e.status = r.status; throw e }
+  if (!r.ok) { const e = new Error(serverError(data.error, r.status)); e.status = r.status; throw e }
   return data
 }
 

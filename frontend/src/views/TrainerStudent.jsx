@@ -6,7 +6,7 @@ import { api } from '../lib/api.js'
 import { post, isTrainer } from '../lib/trainer.js'
 import { exOr } from '../lib/exercises.js'
 import { fmtDate, fmtNum, fmtVol } from '../lib/format.js'
-import { t } from '../lib/i18n.js'
+import { t, plural } from '../lib/i18n.js'
 import { confirmSheet } from '../sheets.jsx'
 import Icon from '../components/Icon.jsx'
 import { Button } from '../components/ui.jsx'
@@ -50,7 +50,7 @@ export default function TrainerStudent() {
     <h4 className="sec">{t('Workouts')}</h4>
     {p.workouts.length ? <div className="list">{p.workouts.map(w => <div key={w.id} style={{ borderBottom: '1px solid var(--sep)', padding: '9px 2px' }}>
       <div className="row between"><div className="small" style={{ fontWeight: 600 }}>{w.name}</div><span className="small muted">{fmtVol(w.vol, p.unit)}</span></div>
-      <div className="dim" style={{ fontSize: '.72rem' }}>{fmtDate(w.d, true)}{w.durMin != null ? ' · ' + w.durMin + ' min' : ''} · {t('{0} sets', w.sets)}</div>
+      <div className="dim" style={{ fontSize: '.72rem' }}>{fmtDate(w.d, true)}{w.durMin != null ? ' · ' + w.durMin + ' min' : ''} · {plural(w.sets, '{0} set', '{0} sets')}</div>
       {w.entries.map((e, i) => <div key={i} className="small" style={{ marginTop: 3 }}><span className="capitalize">{exOr(e.id).n}</span>: <span className="muted">{e.sets.map(s => fmtNum(s.w) + '×' + s.r).join(' · ')}</span></div>)}
     </div>)}</div> : <div className="empty small">{t('No workouts in the last 30 days.')}</div>}
     <div style={{ height: 18 }} />

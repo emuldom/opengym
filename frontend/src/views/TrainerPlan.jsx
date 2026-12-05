@@ -83,18 +83,18 @@ export default function TrainerPlan() {
       <div className="list">{d.items.map((it, ii) => {
         const ex = exOr(it.id)
         return <div key={ii} style={{ borderBottom: '1px solid var(--sep)', paddingBottom: 8, marginBottom: 8 }}>
-          <div className="item" onClick={() => exConfigSheet(ex, it, cfg => mut(n => { n.days[di].items[ii] = { ...n.days[di].items[ii], ...cfg } }), () => mut(n => { n.days[di].items.splice(ii, 1) }))}>
+          <div className="item wrapx" onClick={() => exConfigSheet(ex, it, cfg => mut(n => { n.days[di].items[ii] = { ...n.days[di].items[ii], ...cfg } }), () => mut(n => { n.days[di].items.splice(ii, 1) }))}>
             <Thumb ex={ex} />
             <div className="grow"><div className="tt capitalize">{ex.n}</div><div className="ss">{exLine(it, unit)}{it.restSec != null ? ' · ' + t('rest {0}s', it.restSec) : ''}</div></div>
-            <div style={{ display: 'flex', gap: 2 }}>
-              <button className="iconbtn" aria-label="Move up" onClick={e => { e.stopPropagation(); if (ii) mut(n => { const a = n.days[di].items;[a[ii - 1], a[ii]] = [a[ii], a[ii - 1]] }) }}><Icon name="chevronUp" /></button>
-              <button className="iconbtn" aria-label="Move down" onClick={e => { e.stopPropagation(); mut(n => { const a = n.days[di].items; if (ii < a.length - 1) [a[ii + 1], a[ii]] = [a[ii], a[ii + 1]] }) }}><Icon name="chevronDown" /></button>
+            <div className="mv" style={{ display: 'flex', gap: 2 }}>
+              <button className="iconbtn" aria-label={t('Move up')} onClick={e => { e.stopPropagation(); if (ii) mut(n => { const a = n.days[di].items;[a[ii - 1], a[ii]] = [a[ii], a[ii - 1]] }) }}><Icon name="chevronUp" /></button>
+              <button className="iconbtn" aria-label={t('Move down')} onClick={e => { e.stopPropagation(); mut(n => { const a = n.days[di].items; if (ii < a.length - 1) [a[ii + 1], a[ii]] = [a[ii], a[ii + 1]] }) }}><Icon name="chevronDown" /></button>
             </div>
           </div>
-          <div className="row" style={{ gap: 8, marginTop: 6 }}>
+          <div className="row" style={{ gap: 8, marginTop: 6, flexWrap: 'wrap' }}>
             <input className="input" type="number" inputMode="numeric" min="0" max="900" style={{ width: 96 }} placeholder={t('Rest (s)')} value={it.restSec ?? ''}
               onChange={e => mut(n => { const v = e.target.value; if (v === '') delete n.days[di].items[ii].restSec; else n.days[di].items[ii].restSec = +v })} />
-            <input className="input" style={{ flex: 1 }} maxLength={200} placeholder={t('Note (e.g. slow lowering)')} value={it.note || ''}
+            <input className="input" style={{ flex: '1 1 140px', minWidth: 0 }} maxLength={200} placeholder={t('Note (e.g. slow lowering)')} value={it.note || ''}
               onChange={e => mut(n => { n.days[di].items[ii].note = e.target.value })} />
           </div>
         </div>

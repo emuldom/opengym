@@ -918,3 +918,48 @@ h4.sec{
   .exmedia img{height:380px}
   .hm-wrap{display:flex;flex-direction:column;align-items:center}
 }
+
+/* ===== "Tamanho do texto" (zoom no <html>, ver lib/textsize.js) =====
+   Com zoom a largura útil cai para 390/zoom px (260px a 150%). Estas regras só valem com zoom
+   ativo (o <html> ganha o estilo --tz) e existem para nada ficar com 0px, cortado ou sobreposto. */
+html[style*="--tz"] .hdr h1{font-size:calc(30px / var(--tz,1));overflow-wrap:break-word;hyphens:auto}
+html[style*="--tz"] .iconbtn{flex:none}
+html[style*="--tz"] .hdr{gap:8px}
+html[style*="--tz"] .hdr>div{margin-left:0!important}
+html[style*="--tz"] .hdr>div{min-width:0}
+html[style*="--tz"] .btn{min-width:0;padding-left:12px;padding-right:12px}
+html[style*="--tz"] .row>.btn:not(.sm){flex:1 1 0}
+html[style*="--tz"] .item .tt,html[style*="--tz"] .item .ss{overflow-wrap:anywhere}
+html[style*="--tz"] .item .tag{flex:none}
+/* treino ativo: as séries quebram em duas linhas e cada campo ganha o seu rótulo, em vez de o
+   campo de reps/carga ser espremido até sumir */
+html[style*="--tz"] .sethead{display:none}
+html[style*="--tz"] .setrow{flex-wrap:wrap;row-gap:24px;padding-top:22px}
+html[style*="--tz"] .setrow .stp.w,html[style*="--tz"] .setrow .stp.r,html[style*="--tz"] .setrow .stp.eff,
+html[style*="--tz"] .setrow.eff3 .stp.w,html[style*="--tz"] .setrow.eff3 .stp.r,html[style*="--tz"] .setrow.eff3 .stp.eff{flex:1 1 112px;min-width:112px;overflow:visible;position:relative}
+html[style*="--tz"] .setrow .stp[data-h]::after{
+  content:attr(data-h);position:absolute;left:0;right:0;top:-16px;text-align:center;
+  font-size:11px;color:var(--label-2);pointer-events:none;
+}
+html[style*="--tz"] .setrow .stp button,html[style*="--tz"] .setrow.eff3 .stp button,html[style*="--tz"] .setrow.eff3 .stp.eff button{width:30px;height:40px}
+html[style*="--tz"] .setrow .stp button:first-child{border-radius:10px 0 0 10px}
+html[style*="--tz"] .setrow .stp button:last-child{border-radius:0 10px 10px 0}
+html[style*="--tz"] .setrow .stp .num,html[style*="--tz"] .setrow.eff3 .stp .num{font-size:17px;min-width:36px}
+html[style*="--tz"] .setrow+.setrow::before{top:8px}
+html[style*="--tz"] .setrow .n{align-self:flex-end;margin-bottom:8px}
+html[style*="--tz"] .setrow>:last-child{margin-left:auto}
+/* temporizador de descanso: os controles passam para a linha de baixo se não couberem */
+html[style*="--tz"] #timer.rest .acts{flex-wrap:wrap}
+html[style*="--tz"] #timer.rest .acts .btn{padding-left:10px;padding-right:10px}
+html[style*="--tz"] #timer.rest .acts .skip{min-width:0}
+html[style*="--tz"] #timer.working{flex-wrap:wrap}
+html[style*="--tz"] body.resting #app{padding-bottom:calc(330px + var(--sab))}
+/* o botão central da barra inferior sobe 26px: o fim das telas curtas precisa de folga */
+html[style*="--tz"] .narrow{padding-bottom:40px}
+/* seletores segmentados e chips não podem estourar a largura */
+html[style*="--tz"] .seg{min-width:0}
+html[style*="--tz"] .seg button{min-width:0;padding-left:6px;padding-right:6px;overflow-wrap:anywhere}
+/* editor de ficha: título do exercício não vira uma palavra por linha */
+.item.wrapx{flex-wrap:wrap}
+.item.wrapx>.grow{flex:1 1 120px}
+.item.wrapx>.mv{margin-left:auto}

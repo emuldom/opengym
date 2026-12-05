@@ -5,7 +5,7 @@ import { useUI } from '../store/useUI.js'
 import { api } from '../lib/api.js'
 import { post, isTrainer, joinLink } from '../lib/trainer.js'
 import { fmtDate } from '../lib/format.js'
-import { t } from '../lib/i18n.js'
+import { t, plural } from '../lib/i18n.js'
 import { confirmSheet } from '../sheets.jsx'
 import Icon from '../components/Icon.jsx'
 import { Button, Segmented } from '../components/ui.jsx'
@@ -26,7 +26,7 @@ function InviteSheet({ close, onDone }) {
     const link = joinLink(inv.code)
     return <>
       <h3>{t('Invite ready')}</h3>
-      <div className="muted small" style={{ margin: '6px 0 12px' }}>{t('Single use. Valid until {0}.', fmtDate(inv.expires.slice(0, 10)))}</div>
+      <div className="muted small" style={{ margin: '6px 0 12px' }}>{t('Single use. Valid until {0}.', fmtDate(inv.expires.slice(0, 10)).replace(/\.$/, ''))}</div>
       <div className="card" style={{ textAlign: 'center', letterSpacing: '.14em', fontWeight: 700, fontSize: '1.2rem' }}>{inv.code}</div>
       <div className="dim small" style={{ wordBreak: 'break-all', margin: '8px 0 12px' }}>{link}</div>
       <Button variant="primary" icon="upload" onClick={() => copy(link)}>{t('Copy link')}</Button>
@@ -67,7 +67,7 @@ function Students({ nav }) {
       {students.map(s => <div key={s.id} className="item" onClick={() => nav('/trainer/student/' + s.id)}>
         <span className="lrow-i"><Icon name="person" /></span>
         <div className="grow"><div className="tt capitalize">{s.name}</div>
-          <div className="ss">{t('{0} workouts in 30 days', s.workouts30)} · {s.lastWorkout ? t('last: {0}', fmtDate(s.lastWorkout)) : t('no workouts yet')}</div></div>
+          <div className="ss">{plural(s.workouts30, '{0} workout in 30 days', '{0} workouts in 30 days')} · {s.lastWorkout ? t('last: {0}', fmtDate(s.lastWorkout)) : t('no workouts yet')}</div></div>
         <Icon name="chevronRight" className="chev" /></div>)}
     </div> : <div className="empty"><div className="ico"><Icon name="person" /></div>{t('No students yet.')}<br />{t('Invite your first student with a link.')}</div>}
     {invites.length > 0 && <>

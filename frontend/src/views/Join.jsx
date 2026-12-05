@@ -21,10 +21,10 @@ export default function Join() {
       await post('/api/invite/accept', { code })
       setUser((await api('/api/me')).user)
       await useStore.getState().syncAssigned?.()
-      toast(t('You are now linked to your trainer')); nav('/plan', { replace: true })
+      toast(t('Welcome! You are now linked to your trainer')); nav('/home', { replace: true })
     } catch (e) { toast(e.message) }
   }
-  return <div className="narrow" style={{ textAlign: 'center', paddingTop: 'calc(20vh / var(--tz,1))' }}>
+  return <div className="narrow" style={{ textAlign: 'center', paddingTop: 'calc(20vh / var(--tz,1))', paddingBottom: 110 }}>
     {!info ? <div className="muted">{t('Loading…')}</div> : info.valid
       ? <>
         <h2>{info.kind === 'trainer' ? t('Trainer invite') : t('Invite from {0}', info.trainerName || '')}</h2>
