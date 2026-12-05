@@ -8,6 +8,7 @@ import { fmtDate } from '../lib/format.js'
 import { t, plural } from '../lib/i18n.js'
 import { confirmSheet } from '../sheets.jsx'
 import Icon from '../components/Icon.jsx'
+import InviteShare from '../components/InviteShare.jsx'
 import { Button, Segmented } from '../components/ui.jsx'
 
 // Painel do personal. Só é montado para user.role === 'trainer'; o servidor confere de novo
@@ -17,6 +18,7 @@ const stLabel = s => ({ ok: t('Active'), used: t('Used'), revoked: t('Revoked'),
 
 function InviteSheet({ close, onDone }) {
   const toast = useUI(s => s.toast)
+  const me = useStore(s => s.user)
   const [note, setNote] = useState('')
   const [days, setDays] = useState('7')
   const [inv, setInv] = useState(null)
@@ -27,11 +29,12 @@ function InviteSheet({ close, onDone }) {
     return <>
       <h3>{t('Invite ready')}</h3>
       <div className="muted small" style={{ margin: '6px 0 12px' }}>{t('Single use. Valid until {0}.', fmtDate(inv.expires.slice(0, 10)).replace(/\.$/, ''))}</div>
-      <div className="card" style={{ textAlign: 'center', letterSpacing: '.14em', fontWeight: 700, fontSize: '1.2rem' }}>{inv.code}</div>
+      <div className="card invite-code">{inv.code}</div>
       <div className="dim small" style={{ wordBreak: 'break-all', margin: '8px 0 12px' }}>{link}</div>
       <Button variant="primary" icon="upload" onClick={() => copy(link)}>{t('Copy link')}</Button>
       <div style={{ height: 8 }} />
       <Button onClick={() => copy(inv.code)}>{t('Copy code')}</Button>
+      <InviteShare who={me?.name} invite={inv} />
       <div style={{ height: 8 }} />
       <Button variant="ghost" className="dim" onClick={close}>{t('Close')}</Button>
     </>

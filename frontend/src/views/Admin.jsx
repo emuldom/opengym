@@ -5,6 +5,7 @@ import { useUI } from '../store/useUI.js'
 import { api } from '../lib/api.js'
 import { t, plural } from '../lib/i18n.js'
 import { joinLink } from '../lib/trainer.js'
+import InviteShare from '../components/InviteShare.jsx'
 import { fmtDate, fmtNum, fmtVol, fmtDur } from '../lib/format.js'
 import { workoutVolume, setsDone } from '../lib/history.js'
 import { confirmSheet } from '../sheets.jsx'
@@ -77,11 +78,12 @@ function InvitesCard({ invites, reload }) {
       useUI.getState().openSheet(close => <>
         <h3>{t('Trainer invite ready')}</h3>
         <div className="muted small" style={{ margin: '6px 0 12px' }}>{t('Single use. Valid until {0}.', fmtDate(invite.expires.slice(0, 10)).replace(/\.$/, ''))}</div>
-        <div className="card" style={{ textAlign: 'center', letterSpacing: '.14em', fontWeight: 700, fontSize: '1.2rem' }}>{invite.code}</div>
+        <div className="card invite-code">{invite.code}</div>
         <div className="dim small" style={{ wordBreak: 'break-all', margin: '8px 0 12px' }}>{link}</div>
         <Button variant="primary" onClick={() => navigator.clipboard?.writeText(link).then(() => toast(t('Copied')), () => {})}>{t('Copy link')}</Button>
         <div style={{ height: 8 }} />
         <Button onClick={() => navigator.clipboard?.writeText(invite.code).then(() => toast(t('Copied')), () => {})}>{t('Copy code')}</Button>
+        <InviteShare who={useStore.getState().user?.name} invite={invite} kind="trainer" />
         <div style={{ height: 8 }} />
         <Button variant="ghost" className="dim" onClick={close}>{t('Close')}</Button>
       </>)

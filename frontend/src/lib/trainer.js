@@ -9,6 +9,15 @@ export const isTrainer = u => !!u && (u.trainer === true || u.role === 'trainer'
 export const isStudent = u => u?.role === 'student' && !u?.admin
 export const profileOf = u => u?.profile ?? (u?.admin ? 'admin' : u?.role === 'trainer' ? 'trainer' : u?.role === 'student' ? 'student' : null)
 export const joinLink = code => location.origin + location.pathname + '#/join/' + code
+
+// Links de compartilhamento do convite. Tudo passa por encodeURIComponent, então acento, & e #
+// da mensagem (e o # do link #/join/…) não quebram a URL.
+const enc = encodeURIComponent
+export const shareLinks = ({ message, link, subject }) => ({
+  whatsapp: 'https://wa.me/?text=' + enc(message),
+  telegram: 'https://t.me/share/url?url=' + enc(link) + '&text=' + enc(message),
+  email: 'mailto:?subject=' + enc(subject) + '&body=' + enc(message),
+})
 export const codeFromHash = (hash = location.hash) => (/^#\/join\/([A-Za-z0-9]+)/.exec(hash) || [])[1]?.toUpperCase() || ''
 
 export const post = (url, body) => api(url, { method: 'POST', body: JSON.stringify(body || {}) })

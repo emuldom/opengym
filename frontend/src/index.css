@@ -963,3 +963,8 @@ html[style*="--tz"] .seg button{min-width:0;padding-left:6px;padding-right:6px;o
 .item.wrapx{flex-wrap:wrap}
 .item.wrapx>.grow{flex:1 1 120px}
 .item.wrapx>.mv{margin-left:auto}
+
+/* Compartilhar convite: três botões em coluna, sem largura fixa (cabe a 390px com texto em 150%). */
+.invite-share{display:flex;flex-direction:column;gap:8px;margin-top:8px}
+.invite-share-btn{min-width:0;text-align:center;overflow-wrap:anywhere;background:var(--surface-2);color:var(--label);text-decoration:none}
+.invite-code{text-align:center;letter-spacing:.08em;font-weight:700;font-size:1.2rem;overflow-wrap:anywhere;word-break:break-all}

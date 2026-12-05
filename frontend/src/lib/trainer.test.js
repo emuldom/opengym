@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest'
-import { mergeAssigned, detachOthers, codeFromHash, routineIdOf } from './trainer.js'
+import { mergeAssigned, detachOthers, codeFromHash, routineIdOf, shareLinks } from './trainer.js'
 
 const plan = v => ({ id: 'p1', name: 'Hiper', version: v, days: [
   { id: 'a', name: 'A', items: [{ id: '0025', sets: 4, reps: 8, mode: 'reps', weight: 60 }] },
@@ -72,5 +72,36 @@ describe('três perfis: Admin, Personal e Aluno', () => {
     expect(isStudent({ role: 'student' })).toBe(true)
     expect(isStudent({ role: 'student', admin: true })).toBe(false)
     expect([{ admin: true }, { role: 'trainer' }, { role: 'student' }, { role: null }].map(profileOf)).toEqual(['admin', 'trainer', 'student', null])
+  })
+})
+
+describe('shareLinks', () => {
+  const link = 'https://gym.exemplo.com/#/join/AB12CD34'
+  const message = 'Oi! Sou João & Maria #1, te convidei: ' + link + ' (código AB12CD34). Válido até 12 dez.'
+  const subject = 'Convite para treinar com João & Maria'
+  const u = shareLinks({ message, link, subject })
+  const q = url => new URL(url).searchParams
+  it('usa os endereços certos de cada serviço', () => {
+    expect(u.whatsapp.startsWith('https://wa.me/?text=')).toBe(true)
+    expect(u.telegram.startsWith('https://t.me/share/url?url=')).toBe(true)
+    expect(u.email.startsWith('mailto:?subject=')).toBe(true)
+  })
+  it('codifica acento, & e # sem quebrar a URL', () => {
+    for (const url of [u.whatsapp, u.telegram, u.email]) {
+      const raw = url.slice(url.indexOf('?') + 1)
+      expect(raw).not.toMatch(/[# ]/)
+      expect(raw.split('&').length).toBe(url === u.whatsapp ? 1 : 2)
+    }
+    expect(u.whatsapp).toContain('Jo%C3%A3o%20%26%20Maria%20%231')
+  })
+  it('a mensagem volta idêntica ao decodificar', () => {
+    expect(q(u.whatsapp).get('text')).toBe(message)
+    expect(q(u.telegram).get('text')).toBe(message)
+    expect(q(u.telegram).get('url')).toBe(link)
+    expect(q(u.email).get('subject')).toBe(subject)
+    expect(q(u.email).get('body')).toBe(message)
+  })
+  it('o # do link de convite vai codificado', () => {
+    expect(u.telegram).toContain('url=https%3A%2F%2Fgym.exemplo.com%2F%23%2Fjoin%2FAB12CD34')
   })
 })
