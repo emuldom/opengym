@@ -1,9 +1,12 @@
 import { EXDB } from './exercises-data.js'
-import { t } from './i18n.js'
+import { t, onNames } from './i18n.js'
 
 export { EXDB }
 export const EXIDX = {}
-EXDB.forEach(e => { EXIDX[e.id] = e })
+EXDB.forEach(e => { EXIDX[e.id] = e; e.en = e.n })
+// Translated names replace `n` in place so every existing `ex.n` shows the current
+// language; `en` keeps the English name so search still matches it.
+onNames(pack => { EXDB.forEach(e => { e.n = (pack && pack[e.id]) || e.en }) })
 export const BODYPARTS = [...new Set(EXDB.map(e => e.bp))].sort()
 
 // Equipment options present in a given list of exercises, most common first (issue #6).
